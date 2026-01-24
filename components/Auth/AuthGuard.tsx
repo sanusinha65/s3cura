@@ -16,7 +16,15 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   // Check localStorage and restore auth state if needed
   useEffect(() => {
-    if (hasCheckedRef.current) return;
+    if (hasCheckedRef.current) {
+      // If already checked, but user is now authenticated, stop checking
+      if (isAuthenticated && token) {
+        setTimeout(() => {
+          setIsChecking(false);
+        }, 0);
+      }
+      return;
+    }
     hasCheckedRef.current = true;
 
     const checkLocalStorage = () => {
@@ -52,7 +60,16 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     const timeout = setTimeout(checkLocalStorage, 50);
     
     return () => clearTimeout(timeout);
-  }, [dispatch, isAuthenticated]);
+  }, [dispatch, isAuthenticated, token]);
+
+  // Stop checking if user becomes authenticated
+  useEffect(() => {
+    if (isAuthenticated && token && isChecking) {
+      setTimeout(() => {
+        setIsChecking(false);
+      }, 0);
+    }
+  }, [isAuthenticated, token, isChecking]);
 
   useEffect(() => {
     // Only redirect if we've finished checking and user is not authenticated
