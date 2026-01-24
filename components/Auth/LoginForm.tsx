@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, FormEvent } from "react";
+import Link from "next/link";
 import { useAppDispatch } from "@/store/hooks";
 import { setAuth } from "@/store/authSlice";
 import { useRouter } from "next/navigation";
@@ -103,6 +104,17 @@ export default function LoginForm() {
             {isLoading ? "Signing in..." : "Sign In"}
           </button>
         </form>
+        <div className="mt-6 text-center">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Don't have an account?{" "}
+            <Link
+              href="/signup"
+              className="text-zinc-900 dark:text-zinc-100 font-medium hover:underline"
+            >
+              Create an account
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );
