@@ -254,6 +254,8 @@ const canvasSlice = createSlice({
             ...chain,
             chainId, // Ensure chainId is set
           });
+        } else {
+          console.warn(`⚠️ Duplicate chainId detected and skipped in reducer: ${chainId}`);
         }
       });
       const uniqueChains = Array.from(chainMap.values());
@@ -305,30 +307,40 @@ const canvasSlice = createSlice({
           return timeA - timeB;
         });
         
-        // Calculate Y position for this chain
-        const chainY = currentChainY;
-        currentChainY = chainY + CHAIN_SPACING;
+        console.log(`  → Sorted nodes by creation time:`, sortedNodes.map((n: any) => ({
+          id: n.id,
+          createdAt: (n.data as any)?.createdAt,
+          position: n.position,
+        })));
         
+        // Simply use saved positions from database - no complex grouping
         sortedNodes.forEach((node, index) => {
-          // Skip if already processed (global dedup) - but log it
+          // Skip if already processed (global dedup)
           if (processedNodeIds.has(node.id)) {
             console.warn(`⚠️ Skipping duplicate node: ${node.id}`);
             return;
           }
           processedNodeIds.add(node.id);
           
-          // Position nodes horizontally based on their order in the chain
+          // Use saved position from database, or fallback to calculated position
+          const savedX = node.position?.x;
+          const savedY = node.position?.y;
+          
+          const finalX = savedX && savedX > 0 ? savedX : (FIRST_NODE_X + index * NODE_SPACING);
+          const finalY = savedY && savedY > 0 ? savedY : chainY;
+          
           const normalizedNode = {
             ...node,
             type: node.type || "queryNode",
             position: {
-              x: FIRST_NODE_X + index * NODE_SPACING,
-              y: chainY,
+              x: finalX,
+              y: finalY,
             },
             data: node.data || {},
             draggable: false,
           };
           
+          console.log(`  ✓ Adding node ${node.id} at (${finalX}, ${finalY}), query: ${(node.data as any)?.query?.substring(0, 20)}`);
           allNodes.push(normalizedNode);
 
           // Extract numeric IDs for counter updates
@@ -337,30 +349,49 @@ const canvasSlice = createSlice({
             maxNodeId = Math.max(maxNodeId, parseInt(nodeIdMatch[0]));
           }
 
-          // Create edges between consecutive nodes in chain (horizontal connections)
+          // Create edges ONLY between nodes on the same horizontal line (same Y)
+          // Independent nodes (different Y) should NOT have incoming edges
           if (index > 0) {
             const prevNode = sortedNodes[index - 1];
-            const edgeId = `edge-${prevNode.id}-${node.id}`;
+            const prevNodeFinal = allNodes.find(n => n.id === prevNode.id);
             
-            // Only add edge if both nodes exist and edge doesn't exist
-            if (!allEdges.find(e => e.id === edgeId)) {
-              allEdges.push({
-                id: edgeId,
-                source: prevNode.id,
-                sourceHandle: "source-right",
-                target: node.id,
-                targetHandle: "target-left",
-                type: "straight",
-                style: { 
-                  stroke: "#000000", 
-                  strokeWidth: 2,
-                  opacity: 1,
-                },
-                animated: false,
-              });
+            if (prevNodeFinal) {
+              const prevY = prevNodeFinal.position.y || 0;
+              const yDiff = Math.abs(finalY - prevY);
+              const Y_THRESHOLD = 50; // Nodes within 50px vertically are considered on same line
+              
+              // Only connect if nodes are on the same horizontal line
+              if (yDiff <= Y_THRESHOLD) {
+                const edgeId = `edge-${prevNode.id}-${node.id}`;
+                
+                // Only add edge if it doesn't exist
+                if (!allEdges.find(e => e.id === edgeId)) {
+                  allEdges.push({
+                    id: edgeId,
+                    source: prevNode.id,
+                    sourceHandle: "source-right",
+                    target: node.id,
+                    targetHandle: "target-left",
+                    type: "straight",
+                    style: { 
+                      stroke: "#000000", 
+                      strokeWidth: 2,
+                      opacity: 1,
+                    },
+                    animated: false,
+                  });
+                  console.log(`    → Created HORIZONTAL edge: ${prevNode.id} -> ${node.id} (same Y)`);
+                }
+              } else {
+                console.log(`    ✗ Skipped edge ${prevNode.id} -> ${node.id} (different Y: ${prevY} vs ${finalY}, independent node)`);
+              }
             }
           }
         });
+        
+        // Update currentChainY for next chain
+        const maxYInChain = Math.max(...sortedNodes.map(n => n.position?.y || 0));
+        currentChainY = Math.max(currentChainY, maxYInChain + CHAIN_SPACING);
 
         // Update maxChainId counter
         if (chain.chainId) {

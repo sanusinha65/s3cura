@@ -177,6 +177,21 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
           className="w-3! h-3! bg-white! rounded-full!"
           style={{ right: "-6px", top: "30%", border: `2px solid ${borderColor}` }}
         />
+        {/* Handles for vertical connections - positioned at center of top/bottom */}
+        <Handle
+          type="target"
+          position={Position.Top}
+          id="target-top"
+          className="w-3! h-3! bg-white! rounded-full!"
+          style={{ top: "-6px", left: "50%", transform: "translateX(-50%)", border: `2px solid ${borderColor}` }}
+        />
+        <Handle
+          type="source"
+          position={Position.Bottom}
+          id="source-bottom"
+          className="w-3! h-3! bg-white! rounded-full!"
+          style={{ bottom: "-6px", left: "50%", transform: "translateX(-50%)", border: `2px solid ${borderColor}` }}
+        />
       </div>
     </div>
   );

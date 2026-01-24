@@ -2,10 +2,12 @@
 
 import { useState, useEffect } from "react";
 import { useAppSelector } from "@/store/hooks";
+import { useViewport } from "reactflow";
 
 export default function Timeline() {
   const chains = useAppSelector((state) => state.canvas.chains);
   const nodes = useAppSelector((state) => state.canvas.nodes);
+  const viewport = useViewport();
   const [isDarkMode, setIsDarkMode] = useState(false);
 
   // Detect dark mode and listen for changes
@@ -30,44 +32,137 @@ export default function Timeline() {
     };
   }, []);
 
-  const formatTimestamp = (dateString: string): string => {
+  const formatTimestamp = (dateString: string): { date: string; time: string } => {
     const date = new Date(dateString);
-    const options: Intl.DateTimeFormatOptions = {
+    const dateOptions: Intl.DateTimeFormatOptions = {
       month: "short",
       day: "numeric",
+    };
+    const timeOptions: Intl.DateTimeFormatOptions = {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
     };
-    return date.toLocaleDateString("en-US", options);
+    return {
+      date: date.toLocaleDateString("en-US", dateOptions),
+      time: date.toLocaleTimeString("en-US", timeOptions),
+    };
   };
 
-  // Get chains with their first node positions
-  const chainData = chains
-    .map((chain) => {
-      const chainNodes = nodes.filter(
-        (node) => (node.data as any).chainId === chain.chainId
-      );
-      const firstNode = chainNodes[0];
-      return {
-        chainId: chain.chainId,
-        createdAt: chain.createdAt,
-        y: firstNode?.position.y || chain.y,
-        x: firstNode?.position.x || 200,
-      };
-    })
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  console.log("🔍 Timeline render:", {
+    chainsCount: chains.length,
+    nodesCount: nodes.length,
+    chains: chains.map(c => ({ id: c.chainId, nodeCount: c.nodes?.length })),
+    nodes: nodes.map(n => ({ id: n.id, x: n.position.x, y: n.position.y })),
+  });
+
+  // Build timeline entries by row (same Y = same horizontal line)
+  // Each distinct Y position gets its own timeline marker
+  const Y_THRESHOLD = 50; // Nodes within 50px are on the same line
+  const rowMap = new Map<number, {
+    y: number;
+    createdAt: string;
+    x: number;
+    nodeId: string;
+    nodes: any[];
+  }>();
+
+  nodes.forEach((node) => {
+    const y = node.position?.y ?? 0;
+    if (y === 0) {
+      console.warn("⚠️ Node has Y=0:", node.id);
+      return;
+    }
+    
+    // Find existing row within threshold, or create new
+    let foundRow: number | null = null;
+    for (const [rowY, rowData] of rowMap.entries()) {
+      if (Math.abs(y - rowY) <= Y_THRESHOLD) {
+        foundRow = rowY;
+        break;
+      }
+    }
+    
+    const nodeCreatedAt = (node.data as any)?.createdAt || "";
+    const nodeX = node.position?.x ?? 200;
+    
+    if (foundRow === null) {
+      // Create new row
+      rowMap.set(y, {
+        y,
+        createdAt: nodeCreatedAt,
+        x: nodeX,
+        nodeId: node.id,
+        nodes: [node],
+      });
+      console.log(`✓ Created timeline entry for Y=${y}, node=${node.id}`);
+    } else {
+      // Add to existing row
+      const existing = rowMap.get(foundRow)!;
+      existing.nodes.push(node);
+      
+      // Use earliest createdAt and leftmost X for the row anchor
+      const existingTime = new Date(existing.createdAt || 0).getTime();
+      const nodeTime = new Date(nodeCreatedAt || 0).getTime();
+      if (!existing.createdAt || (nodeCreatedAt && nodeTime < existingTime)) {
+        existing.createdAt = nodeCreatedAt;
+        existing.nodeId = node.id;
+      }
+      if (nodeX < existing.x) {
+        existing.x = nodeX;
+      }
+      console.log(`  ↳ Added node ${node.id} to existing row Y=${foundRow}`);
+    }
+  });
+
+  const chainData = Array.from(rowMap.values())
+    .map(row => ({
+      y: row.y,
+      createdAt: row.createdAt,
+      x: row.x,
+      nodeId: row.nodeId,
+      nodeCount: row.nodes.length,
+    }))
+    .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+
+  console.log("📊 Timeline entries:", chainData.map(d => {
+    const formatted = formatTimestamp(d.createdAt);
+    return {
+      y: d.y,
+      nodeCount: d.nodeCount,
+      date: formatted.date,
+      time: formatted.time,
+      x: d.x,
+    };
+  }));
 
   if (chainData.length === 0) {
+    console.warn("⚠️ No timeline entries to display");
     return null;
   }
 
   const TIMELINE_X = 150;
   const NODE_CENTER_Y_OFFSET = 100; // Half of node height (200/2)
   
+  console.log("🎨 Timeline rendering with:", {
+    chainDataCount: chainData.length,
+    isDarkMode,
+    viewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom },
+    entries: chainData.map(d => ({ y: d.y, x: d.x, nodeId: d.nodeId }))
+  });
+
   const strokeColor = isDarkMode ? "#ffffff" : "#000000";
   const fillColor = isDarkMode ? "#ffffff" : "#000000";
   const circleStroke = isDarkMode ? "#000000" : "#ffffff";
+  
+  // Transform coordinates to viewport space
+  const transformX = (x: number) => x * viewport.zoom + viewport.x;
+  const transformY = (y: number) => y * viewport.zoom + viewport.y;
+  const timelineX = transformX(TIMELINE_X);
+  
+  // Find the first node's Y position to start the timeline from there
+  const firstNodeY = chainData.length > 0 ? chainData[0].y : 0;
+  const timelineStartY = firstNodeY + NODE_CENTER_Y_OFFSET;
 
   return (
     <div className="absolute top-0 left-0 w-full h-full pointer-events-none z-10">
@@ -75,59 +170,93 @@ export default function Timeline() {
         className="absolute top-0 left-0 w-full h-full"
         style={{ overflow: "visible" }}
       >
-        {/* Vertical timeline line - spans full height */}
+        {/* Vertical timeline line - starts from first node and extends downward - fixed width, not affected by zoom */}
         <line
-          x1={TIMELINE_X}
-          y1={0}
-          x2={TIMELINE_X}
-          y2={10000}
+          x1={timelineX}
+          y1={transformY(timelineStartY)}
+          x2={timelineX}
+          y2={transformY(10000)}
           stroke={strokeColor}
-          strokeWidth="2"
+          strokeWidth={2}
         />
 
         {/* Timeline markers with horizontal lines */}
         {chainData.map((item) => {
           const nodeCenterY = item.y + NODE_CENTER_Y_OFFSET;
+          const transformedY = transformY(nodeCenterY);
+          const transformedNodeX = transformX(item.x);
+          
           return (
-            <g key={item.chainId}>
-              {/* Horizontal line from timeline marker to node */}
+            <g key={item.nodeId}>
+              {/* Horizontal line from timeline marker to node - fixed width, not affected by zoom */}
               <line
-                x1={TIMELINE_X}
-                y1={nodeCenterY}
-                x2={item.x}
-                y2={nodeCenterY}
+                x1={timelineX}
+                y1={transformedY}
+                x2={transformedNodeX}
+                y2={transformedY}
                 stroke={strokeColor}
-                strokeWidth="2"
+                strokeWidth={2}
               />
 
-              {/* Circular node on timeline */}
+              {/* Circular node on timeline - fixed size, not affected by zoom */}
               <circle
-                cx={TIMELINE_X}
-                cy={nodeCenterY}
-                r="6"
+                cx={timelineX}
+                cy={transformedY}
+                r={6}
                 fill={fillColor}
                 stroke={circleStroke}
-                strokeWidth="2"
+                strokeWidth={2}
               />
             </g>
           );
         })}
       </svg>
 
-      {/* Timestamp labels - positioned on LEFT side of timeline */}
+      {/* Timestamp labels - positioned to the RIGHT of timeline marker, ABOVE the horizontal line */}
       {chainData.map((item) => {
         const nodeCenterY = item.y + NODE_CENTER_Y_OFFSET;
+        const transformedY = transformY(nodeCenterY);
+        const timestamp = formatTimestamp(item.createdAt);
+        const labelX = timelineX + 20; // Fixed 20px spacing from timeline
+        const labelY = transformedY - 35; // Fixed 35px above the line
+        
         return (
           <div
-            key={`label-${item.chainId}`}
-            className="absolute text-xs font-medium text-zinc-800 dark:text-zinc-200 whitespace-nowrap"
+            key={`label-right-${item.nodeId}`}
+            className="absolute pointer-events-auto"
             style={{
-              left: `${TIMELINE_X - 100}px`,
-              top: `${nodeCenterY - 8}px`,
-              textAlign: "right",
+              left: `${labelX}px`,
+              top: `${labelY}px`,
+              color: isDarkMode ? "#ffffff" : "#000000",
+              fontSize: "15px", // Fixed 15px size
+              lineHeight: "1.2",
+              whiteSpace: "nowrap",
+              margin: 0,
+              padding: 0,
             }}
           >
-            {formatTimestamp(item.createdAt)}
+            <div 
+              style={{ 
+                fontWeight: 500, 
+                fontSize: "15px", 
+                margin: 0, 
+                padding: 0, 
+                lineHeight: "1.2",
+              }}
+            >
+              {timestamp.date}
+            </div>
+            <div 
+              style={{ 
+                fontWeight: 400, 
+                fontSize: "15px", 
+                margin: 0, 
+                padding: 0, 
+                lineHeight: "1.2",
+              }}
+            >
+              {timestamp.time}
+            </div>
           </div>
         );
       })}

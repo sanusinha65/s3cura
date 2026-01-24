@@ -85,6 +85,13 @@ export default function QueryBar() {
                   if (retryNodes.length > 0 && retryToken) {
                     const { saveChainToDB } = await import("@/store/canvasThunks");
                     await dispatch(saveChainToDB(chainId, retryToken) as any);
+                    
+                    // Reload chains after successful save
+                    if ((window as any).reloadChains) {
+                      setTimeout(() => {
+                        (window as any).reloadChains();
+                      }, 500);
+                    }
                   }
                 } catch (err) {
                   console.error("Error auto-saving chain:", err);
@@ -95,6 +102,13 @@ export default function QueryBar() {
             
             const { saveChainToDB } = await import("@/store/canvasThunks");
             await dispatch(saveChainToDB(chainId, currentToken) as any);
+            
+            // Reload chains after successful save to ensure UI is up to date
+            if ((window as any).reloadChains) {
+              setTimeout(() => {
+                (window as any).reloadChains();
+              }, 500);
+            }
           } catch (err) {
             console.error("Error auto-saving chain:", err);
           }
@@ -118,6 +132,13 @@ export default function QueryBar() {
             if (newChainId && currentToken) {
               const { saveChainToDB } = await import("@/store/canvasThunks");
               await dispatch(saveChainToDB(newChainId, currentToken) as any);
+              
+              // Reload chains after successful save to ensure UI is up to date
+              if ((window as any).reloadChains) {
+                setTimeout(() => {
+                  (window as any).reloadChains();
+                }, 500);
+              }
             }
           } catch (err) {
             console.error("Error auto-saving new chain:", err);

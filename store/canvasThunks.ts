@@ -61,6 +61,9 @@ export const saveChainToDB =
       const savedChain = await response.json();
       const savedChainData = savedChain.chain || updatedChain;
       dispatch(updateChain(savedChainData));
+      
+      // Return success indicator
+      return { success: true, chain: savedChainData };
     } catch (error) {
       console.error("Error saving chain:", error);
       throw error;
