@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
 import { setAuth } from "@/store/authSlice";
+import Loader from "../Loader/Loader";
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const [isChecking, setIsChecking] = useState(true);
@@ -64,7 +65,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   if (isChecking) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-zinc-50 dark:bg-zinc-950">
-        <div className="text-sm text-zinc-600 dark:text-zinc-400">Loading...</div>
+        <Loader />
       </div>
     );
   }

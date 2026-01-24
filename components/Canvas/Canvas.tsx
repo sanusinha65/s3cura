@@ -23,6 +23,7 @@ import {
 } from "@/store/canvasSlice";
 import QueryNode from "../Nodes/QueryNode";
 import Timeline from "../Timeline/Timeline";
+import UserMenu from "../UserMenu/UserMenu";
 
 const nodeTypes: NodeTypes = {
   queryNode: QueryNode,
@@ -88,6 +89,17 @@ export default function Canvas() {
   const handleNodesChange = useCallback(
     (changes: any[]) => {
       // React Flow handles node changes internally, but we need to sync with Redux
+      // Handle selection changes immediately
+      changes.forEach((change) => {
+        if (change.type === "select") {
+          if (change.selected) {
+            dispatch(selectNode(change.id));
+          } else {
+            dispatch(deselectNode());
+          }
+        }
+      });
+
       // For immovable nodes, we'll prevent position changes
       const updatedNodes = changes.reduce((acc, change) => {
         if (change.type === "position" && change.dragging === false) {
@@ -95,13 +107,6 @@ export default function Canvas() {
           const node = allNodes.find((n) => n.id === change.id);
           if (node) {
             acc.push({ ...node, position: change.position });
-          }
-        } else if (change.type === "select") {
-          // Handle selection
-          if (change.selected) {
-            dispatch(selectNode(change.id));
-          } else {
-            dispatch(deselectNode());
           }
         }
         return acc;
@@ -138,6 +143,7 @@ export default function Canvas() {
 
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: Node) => {
+      // Immediately select the node on click
       dispatch(selectNode(node.id));
     },
     [dispatch]
@@ -176,6 +182,7 @@ export default function Canvas() {
 
   return (
     <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
+      <UserMenu />
       {validatedNodes.length === 0 && allNodes.length === 0 && (
         <div className="absolute top-4 left-4 bg-blue-100 dark:bg-blue-900 p-3 rounded-lg shadow-lg z-50">
           <p className="text-sm text-blue-900 dark:text-blue-100 font-medium">
@@ -191,6 +198,11 @@ export default function Canvas() {
         onConnect={handleConnect}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
+        nodesFocusable={false}
+        elementsSelectable={true}
+        selectNodesOnDrag={false}
+        panOnDrag={[1, 2]}
+        selectionOnDrag={false}
         onMove={(_event, viewport) => handleViewportChange(viewport)}
         nodeTypes={nodeTypes}
         defaultEdgeOptions={{
@@ -213,9 +225,9 @@ export default function Canvas() {
         onlyRenderVisibleElements={false}
       >
         <Background 
-          color={isDarkMode ? "#27272a" : "#e5e7eb"} 
+          color={isDarkMode ? "#52525b" : "#d4d4d8"} 
           gap={20}
-          size={1}
+          size={1.5}
         />
         <Controls 
           className="rounded-lg shadow-sm"

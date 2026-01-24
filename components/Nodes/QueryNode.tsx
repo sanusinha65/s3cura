@@ -49,9 +49,15 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
     return <div>No data</div>;
   }
 
-  const borderColor = isDarkMode ? "#ffffff" : "#000000";
-  const backgroundColor = isDarkMode ? "#18181b" : "#ffffff";
-  const headerBg = isDarkMode ? "#27272a" : "#fafafa";
+  // Selected colors
+  const selectedBorderColor = "#3b82f6"; // blue-500
+  const selectedBgColor = isDarkMode ? "#1e3a5f" : "#dbeafe"; // blue-900/blue-100
+  const selectedHeaderBg = isDarkMode ? "#1e40af" : "#bfdbfe"; // blue-800/blue-200
+  
+  // Default colors
+  const borderColor = selected ? selectedBorderColor : (isDarkMode ? "#ffffff" : "#000000");
+  const backgroundColor = selected ? selectedBgColor : (isDarkMode ? "#18181b" : "#ffffff");
+  const headerBg = selected ? selectedHeaderBg : (isDarkMode ? "#27272a" : "#fafafa");
   const headerBorder = isDarkMode ? "#52525b" : "#e4e4e7";
   const textColor = isDarkMode ? "#f4f4f5" : "#18181b";
   const responseTextColor = isDarkMode ? "#d4d4d8" : "#3f3f46";
@@ -85,11 +91,13 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
           selected
             ? "ring-2 ring-blue-500"
             : ""
-        } w-[280px] h-[200px] flex flex-col overflow-hidden hand-drawn-node`}
+        } w-[280px] h-[200px] flex flex-col overflow-hidden hand-drawn-node transition-all duration-200`}
         style={{
           border: `2px solid ${borderColor}`,
           borderRadius: "6px",
-          boxShadow: "0 1px 2px rgba(0,0,0,0.1)",
+          boxShadow: selected 
+            ? "0 4px 12px rgba(59, 130, 246, 0.3)" 
+            : "0 1px 2px rgba(0,0,0,0.1)",
           backgroundColor: backgroundColor,
         }}
       >

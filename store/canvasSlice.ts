@@ -349,42 +349,54 @@ const canvasSlice = createSlice({
             maxNodeId = Math.max(maxNodeId, parseInt(nodeIdMatch[0]));
           }
 
-          // Create edges ONLY between nodes on the same horizontal line (same Y)
-          // Independent nodes (different Y) should NOT have incoming edges
+          // Create edges between consecutive nodes in the chain
+          // Connect to the rightmost node on the same Y line that comes before this node
           if (index > 0) {
-            const prevNode = sortedNodes[index - 1];
-            const prevNodeFinal = allNodes.find(n => n.id === prevNode.id);
+            // Find all nodes on the same Y line that come before this node
+            const nodesOnSameLine = sortedNodes
+              .slice(0, index)
+              .filter(n => {
+                const nY = n.position?.y || 0;
+                const yDiff = Math.abs(finalY - nY);
+                return yDiff <= 50; // Same line threshold
+              });
             
-            if (prevNodeFinal) {
-              const prevY = prevNodeFinal.position.y || 0;
-              const yDiff = Math.abs(finalY - prevY);
-              const Y_THRESHOLD = 50; // Nodes within 50px vertically are considered on same line
+            if (nodesOnSameLine.length > 0) {
+              // Find the rightmost node (highest X) on the same line
+              const rightmostNode = nodesOnSameLine.reduce((rightmost, n) => {
+                const nX = n.position?.x || 0;
+                const rightmostX = rightmost?.position?.x || 0;
+                return nX > rightmostX ? n : rightmost;
+              });
               
-              // Only connect if nodes are on the same horizontal line
-              if (yDiff <= Y_THRESHOLD) {
-                const edgeId = `edge-${prevNode.id}-${node.id}`;
+              if (rightmostNode) {
+                const rightmostNodeFinal = allNodes.find(n => n.id === rightmostNode.id);
                 
-                // Only add edge if it doesn't exist
-                if (!allEdges.find(e => e.id === edgeId)) {
-                  allEdges.push({
-                    id: edgeId,
-                    source: prevNode.id,
-                    sourceHandle: "source-right",
-                    target: node.id,
-                    targetHandle: "target-left",
-                    type: "straight",
-                    style: { 
-                      stroke: "#000000", 
-                      strokeWidth: 2,
-                      opacity: 1,
-                    },
-                    animated: false,
-                  });
-                  console.log(`    → Created HORIZONTAL edge: ${prevNode.id} -> ${node.id} (same Y)`);
+                if (rightmostNodeFinal) {
+                  const edgeId = `edge-${rightmostNode.id}-${node.id}`;
+                  
+                  // Only add edge if it doesn't exist
+                  if (!allEdges.find(e => e.id === edgeId)) {
+                    allEdges.push({
+                      id: edgeId,
+                      source: rightmostNode.id,
+                      sourceHandle: "source-right",
+                      target: node.id,
+                      targetHandle: "target-left",
+                      type: "straight",
+                      style: { 
+                        stroke: "#000000", 
+                        strokeWidth: 2,
+                        opacity: 1,
+                      },
+                      animated: false,
+                    });
+                    console.log(`    → Created HORIZONTAL edge: ${rightmostNode.id} -> ${node.id} (same Y, rightmost)`);
+                  }
                 }
-              } else {
-                console.log(`    ✗ Skipped edge ${prevNode.id} -> ${node.id} (different Y: ${prevY} vs ${finalY}, independent node)`);
               }
+            } else {
+              console.log(`    ✗ No nodes on same Y line before ${node.id} (independent node)`);
             }
           }
         });

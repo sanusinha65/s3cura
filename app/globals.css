@@ -12,8 +12,13 @@
   --font-mono: var(--font-geist-mono);
 }
 
+.dark {
+  --background: #0a0a0a;
+  --foreground: #ededed;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
     --background: #0a0a0a;
     --foreground: #ededed;
   }
@@ -50,8 +55,12 @@ body {
   filter: blur(0.5px);
 }
 
+.dark .hand-drawn-node::before {
+  border-color: #ffffff;
+}
+
 @media (prefers-color-scheme: dark) {
-  .hand-drawn-node::before {
+  :root:not(.light) .hand-drawn-node::before {
     border-color: #ffffff;
   }
 }
@@ -91,24 +100,44 @@ body {
 }
 
 /* Dark mode - use white strokes */
+.dark .react-flow__edge-path {
+  stroke: #ffffff !important;
+}
+
+.dark .react-flow__edge {
+  stroke: #ffffff !important;
+}
+
+.dark .react-flow__edge.selected .react-flow__edge-path {
+  stroke: #ffffff !important;
+}
+
+.dark .react-flow__edge-text {
+  fill: #ffffff;
+}
+
+.dark .react-flow__handle {
+  border: 2px solid #ffffff !important;
+}
+
 @media (prefers-color-scheme: dark) {
-  .react-flow__edge-path {
+  :root:not(.light) .react-flow__edge-path {
     stroke: #ffffff !important;
   }
   
-  .react-flow__edge {
+  :root:not(.light) .react-flow__edge {
     stroke: #ffffff !important;
   }
   
-  .react-flow__edge.selected .react-flow__edge-path {
+  :root:not(.light) .react-flow__edge.selected .react-flow__edge-path {
     stroke: #ffffff !important;
   }
   
-  .react-flow__edge-text {
+  :root:not(.light) .react-flow__edge-text {
     fill: #ffffff;
   }
   
-  .react-flow__handle {
+  :root:not(.light) .react-flow__handle {
     border: 2px solid #ffffff !important;
   }
 }
