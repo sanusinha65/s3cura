@@ -36,8 +36,11 @@ export default function Canvas() {
   const allNodes = useAppSelector((state) => state.canvas.nodes);
   const allEdges = useAppSelector((state) => state.canvas.edges);
   const selectedNodeId = useAppSelector((state) => state.canvas.selectedNodeId);
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [hasInitiallyLoaded, setHasInitiallyLoaded] = useState(false);
+  const [shouldFitView, setShouldFitView] = useState(false);
 
   // Detect dark mode and listen for changes
   useEffect(() => {
@@ -61,10 +64,49 @@ export default function Canvas() {
     };
   }, []);
 
+  // Track when initial load has completed
+  // Only show "No nodes loaded" message after we've given time for initial load
+  useEffect(() => {
+    // Only start tracking if user is authenticated (meaning we should be loading data)
+    if (!isAuthenticated) {
+      return;
+    }
+
+    // Use setTimeout to make setState asynchronous and avoid cascading renders
+    let timer: NodeJS.Timeout;
+
+    // If nodes appear, mark as loaded asynchronously
+    if (allNodes.length > 0) {
+      timer = setTimeout(() => {
+        setHasInitiallyLoaded(true);
+        // Trigger fitView on first node load
+        setShouldFitView(true);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+
+    // Otherwise, wait a reasonable time for API call to complete
+    // This prevents the message from flashing during initial load
+    timer = setTimeout(() => {
+      setHasInitiallyLoaded(true);
+    }, 2000); // 2 seconds should be enough for API calls to complete
+
+    return () => clearTimeout(timer);
+  }, [allNodes.length, isAuthenticated]);
+
   // Viewport-based lazy loading: only render nodes visible (or nearly visible) in viewport
   const visibleNodes = useMemo(() => {
     if (allNodes.length === 0) {
       return [];
+    }
+
+    // On initial load, if viewport hasn't been set by ReactFlow yet, show all nodes
+    // This ensures nodes are visible when the page first loads
+    const isInitialViewport = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1;
+    
+    if (isInitialViewport && allNodes.length > 0) {
+      console.log("🎨 Initial viewport detected, showing all nodes:", allNodes.length);
+      return allNodes;
     }
 
     const zoom = viewport.zoom;
@@ -117,7 +159,7 @@ export default function Canvas() {
     });
 
     console.log(
-      `🎨 Viewport filtering: ${allNodes.length} total → ${filtered.length} visible (viewport: ${Math.round(visibleLeft)},${Math.round(visibleTop)} to ${Math.round(visibleRight)},${Math.round(visibleBottom)})`
+      `🎨 Viewport filtering: ${allNodes.length} total → ${filtered.length} visible (viewport: ${Math.round(visibleLeft)},${Math.round(visibleTop)} to ${Math.round(visibleRight)},${Math.round(visibleBottom)}, zoom: ${zoom.toFixed(2)})`
     );
 
     return filtered;
@@ -230,7 +272,7 @@ export default function Canvas() {
   return (
     <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
       <UserMenu />
-      {validatedNodes.length === 0 && allNodes.length === 0 && (
+      {isAuthenticated && hasInitiallyLoaded && validatedNodes.length === 0 && allNodes.length === 0 && (
         <div className="absolute top-2 sm:top-4 left-2 sm:left-4 bg-blue-100 dark:bg-blue-900 p-2 sm:p-3 rounded-lg shadow-lg z-50 max-w-[calc(100%-1rem)] sm:max-w-none">
           <p className="text-xs sm:text-sm text-blue-900 dark:text-blue-100 font-medium">
             No nodes loaded. Check console for loading status.
@@ -248,9 +290,15 @@ export default function Canvas() {
         nodesFocusable={false}
         elementsSelectable={true}
         selectNodesOnDrag={false}
-        panOnDrag={[1, 2]}
+        panOnDrag={true}
         selectionOnDrag={false}
-        onMove={handleViewportChange}
+        onMove={(event, newViewport) => {
+          handleViewportChange(event, newViewport);
+          // After viewport moves, we've fitted the view, so disable fitView
+          if (shouldFitView) {
+            setShouldFitView(false);
+          }
+        }}
         nodeTypes={nodeTypes}
         defaultEdgeOptions={{
           type: "straight",
@@ -261,7 +309,8 @@ export default function Canvas() {
           },
           animated: false,
         }}
-        fitView={validatedNodes.length > 0}
+        fitView={shouldFitView && validatedNodes.length > 0}
+        fitViewOptions={{ padding: 0.1, maxZoom: 1.5 }}
         minZoom={0.1}
         maxZoom={2}
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}

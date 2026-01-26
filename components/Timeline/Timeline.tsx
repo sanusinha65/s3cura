@@ -216,14 +216,34 @@ export default function Timeline() {
       {chainData.map((item) => {
         const nodeCenterY = item.y + NODE_CENTER_Y_OFFSET;
         const transformedY = transformY(nodeCenterY);
+        const transformedNodeX = transformX(item.x);
         const timestamp = formatTimestamp(item.createdAt);
-        const labelX = timelineX + 20; // Fixed 20px spacing from timeline
+        // Position labels to the right of the timeline marker (not the node)
+        // This prevents overlap with nodes while keeping timestamps visible
+        const labelX = timelineX + 20; // 20px to the right of timeline
         const labelY = transformedY - 35; // Fixed 35px above the line
+        
+        // Check if label would overlap with the node
+        // Node starts at transformedNodeX, so if label extends past node start, hide it
+        const NODE_WIDTH = 280;
+        const labelWidth = 80; // Approximate width of timestamp text
+        const labelRightEdge = labelX + labelWidth;
+        
+        // Only show label if it doesn't overlap with the node
+        // Hide if label would extend into the node's space
+        if (labelRightEdge >= transformedNodeX - 10) {
+          return null; // Label would overlap node, hide it
+        }
+        
+        // Only show label if it's within reasonable bounds (not off-screen to the left)
+        if (labelX < -100) {
+          return null;
+        }
         
         return (
           <div
             key={`label-right-${item.nodeId}`}
-            className="absolute pointer-events-auto"
+            className="absolute pointer-events-auto hidden sm:block"
             style={{
               left: `${labelX}px`,
               top: `${labelY}px`,
@@ -234,7 +254,6 @@ export default function Timeline() {
               margin: 0,
               padding: 0,
             }}
-            className="hidden sm:block"
           >
             <div 
               style={{ 
