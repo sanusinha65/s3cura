@@ -63,8 +63,8 @@ export default function SignUpForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-black px-4">
-      <div className="max-w-md w-full bg-white dark:bg-zinc-900 rounded-lg shadow-lg p-8">
+    <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-black px-4 py-8">
+      <div className="max-w-md w-full bg-white dark:bg-zinc-900 rounded-lg shadow-lg p-6 sm:p-8">
         <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-100 mb-6 text-center">
           Sign Up
         </h1>

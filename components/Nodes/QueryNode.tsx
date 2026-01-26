@@ -101,7 +101,7 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
           selected
             ? "ring-2 ring-blue-500"
             : ""
-        } w-[280px] h-[200px] flex flex-col overflow-hidden hand-drawn-node transition-all duration-200`}
+        } w-[240px] sm:w-[280px] h-[180px] sm:h-[200px] flex flex-col overflow-hidden hand-drawn-node transition-all duration-200`}
         style={{
           border: `2px solid ${borderColor}`,
           borderRadius: "6px",
@@ -136,7 +136,7 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
             </svg>
             
             <p 
-              className="text-sm font-medium line-clamp-1 flex-1" 
+              className="text-xs sm:text-sm font-medium line-clamp-1 flex-1" 
               title={queryText}
               style={{ color: textColor }}
             >
@@ -175,7 +175,7 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
           className="h-[70%] p-3 overflow-y-auto"
           style={{ backgroundColor: backgroundColor }}
         >
-          <div className="text-xs" style={{ color: responseTextColor }}>
+          <div className="text-[10px] sm:text-xs" style={{ color: responseTextColor }}>
             <MarkdownRenderer content={truncatedResponse} />
           </div>
         </div>

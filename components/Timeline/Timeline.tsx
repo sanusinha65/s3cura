@@ -228,17 +228,18 @@ export default function Timeline() {
               left: `${labelX}px`,
               top: `${labelY}px`,
               color: isDarkMode ? "#ffffff" : "#000000",
-              fontSize: "15px", // Fixed 15px size
+              fontSize: "12px",
               lineHeight: "1.2",
               whiteSpace: "nowrap",
               margin: 0,
               padding: 0,
             }}
+            className="hidden sm:block"
           >
             <div 
               style={{ 
                 fontWeight: 500, 
-                fontSize: "15px", 
+                fontSize: "inherit", 
                 margin: 0, 
                 padding: 0, 
                 lineHeight: "1.2",
@@ -249,7 +250,7 @@ export default function Timeline() {
             <div 
               style={{ 
                 fontWeight: 400, 
-                fontSize: "15px", 
+                fontSize: "inherit", 
                 margin: 0, 
                 padding: 0, 
                 lineHeight: "1.2",

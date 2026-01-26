@@ -45,19 +45,19 @@ export default function UserMenu() {
   };
 
   return (
-    <div className="absolute top-4 right-4 z-50" ref={dropdownRef}>
+    <div className="absolute top-2 sm:top-4 right-2 sm:right-4 z-50" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-center w-10 h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors border-2 border-zinc-300 dark:border-zinc-600"
+        className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors border-2 border-zinc-300 dark:border-zinc-600"
         aria-label="User menu"
       >
-        <span className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
+        <span className="text-xs sm:text-sm font-medium text-zinc-700 dark:text-zinc-200">
           {getInitials(email)}
         </span>
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-zinc-800 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-40 sm:w-48 bg-white dark:bg-zinc-800 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden">
           <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-700">
             <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
               {email || "User"}

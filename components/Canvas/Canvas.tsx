@@ -88,9 +88,10 @@ export default function Canvas() {
     const bufferedTop = visibleTop - buffer;
     const bufferedBottom = visibleBottom + buffer;
 
-    // Node dimensions (from constants in canvasSlice)
-    const NODE_WIDTH = 280;
-    const NODE_HEIGHT = 200;
+    // Node dimensions - use larger size for viewport calculation to ensure we don't miss nodes
+    // Actual node size is responsive: 240px/180px on mobile, 280px/200px on desktop
+    const NODE_WIDTH = 280; // Use desktop size for safety
+    const NODE_HEIGHT = 200; // Use desktop size for safety
 
     // Filter nodes that are within the buffered viewport
     const filtered = allNodes.filter((node) => {
@@ -230,8 +231,8 @@ export default function Canvas() {
     <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
       <UserMenu />
       {validatedNodes.length === 0 && allNodes.length === 0 && (
-        <div className="absolute top-4 left-4 bg-blue-100 dark:bg-blue-900 p-3 rounded-lg shadow-lg z-50">
-          <p className="text-sm text-blue-900 dark:text-blue-100 font-medium">
+        <div className="absolute top-2 sm:top-4 left-2 sm:left-4 bg-blue-100 dark:bg-blue-900 p-2 sm:p-3 rounded-lg shadow-lg z-50 max-w-[calc(100%-1rem)] sm:max-w-none">
+          <p className="text-xs sm:text-sm text-blue-900 dark:text-blue-100 font-medium">
             No nodes loaded. Check console for loading status.
           </p>
         </div>
@@ -275,7 +276,7 @@ export default function Canvas() {
           size={1.5}
         />
         <Controls 
-          className="rounded-lg shadow-sm"
+          className="rounded-lg shadow-sm scale-90 sm:scale-100"
           style={{
             backgroundColor: isDarkMode ? "#27272a" : "#ffffff",
             border: `1px solid ${isDarkMode ? "#52525b" : "#e4e4e7"}`,
@@ -289,7 +290,7 @@ export default function Canvas() {
             return "#94a3b8";
           }}
           maskColor={isDarkMode ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.1)"}
-          className="rounded-lg"
+          className="rounded-lg hidden sm:block"
           style={{
             backgroundColor: isDarkMode ? "#27272a" : "#ffffff",
             border: `1px solid ${isDarkMode ? "#52525b" : "#e4e4e7"}`,

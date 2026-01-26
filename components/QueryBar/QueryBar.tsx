@@ -156,10 +156,10 @@ export default function QueryBar() {
   };
 
   return (
-    <div className="fixed bottom-8 left-1/2 transform -translate-x-1/2 z-50">
+    <div className="fixed bottom-4 sm:bottom-8 left-1/2 transform -translate-x-1/2 z-50 w-full px-4 sm:px-0 max-w-[700px]">
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-3 bg-white dark:bg-zinc-900 rounded-full shadow-lg border border-zinc-200 dark:border-zinc-700 px-4 py-3 min-w-[500px] max-w-[700px]"
+        className="flex items-center gap-2 sm:gap-3 bg-white dark:bg-zinc-900 rounded-full shadow-lg border border-zinc-200 dark:border-zinc-700 px-3 sm:px-4 py-2 sm:py-3 w-full"
       >
         <input
           type="text"
@@ -170,13 +170,13 @@ export default function QueryBar() {
               ? "Ask a follow-up question..."
               : "Ask a question to start a new conversation..."
           }
-          className="flex-1 bg-transparent border-none outline-none text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 text-sm"
+          className="flex-1 bg-transparent border-none outline-none text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 dark:placeholder-zinc-400 text-xs sm:text-sm"
           disabled={isLoading}
         />
         <button
           type="submit"
           disabled={!query.trim() || isLoading}
-          className="px-4 py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-full text-sm font-medium hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="px-3 sm:px-4 py-1.5 sm:py-2 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-full text-xs sm:text-sm font-medium hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
         >
           {isLoading ? "..." : "Send"}
         </button>
@@ -184,7 +184,7 @@ export default function QueryBar() {
       {selectedNodeId && (
         <button
           onClick={() => dispatch(selectNode(null))}
-          className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 mx-auto block"
+          className="mt-2 text-[10px] sm:text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300 mx-auto block"
         >
           Click canvas to start new chain
         </button>
