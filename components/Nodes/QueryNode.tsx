@@ -65,6 +65,16 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
   const queryText = data.query || "";
   const responseText = data.response || "";
   
+  // Truncate text to word limit
+  const truncateWords = (text: string, maxWords: number): string => {
+    const words = text.trim().split(/\s+/);
+    if (words.length <= maxWords) return text;
+    return words.slice(0, maxWords).join(" ") + "...";
+  };
+  
+  const truncatedQuery = truncateWords(queryText, 10);
+  const truncatedResponse = truncateWords(responseText, 40);
+  
   // Format creation time
   const formatTime = (dateString?: string): string => {
     if (!dateString) return "";
@@ -130,7 +140,7 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
               title={queryText}
               style={{ color: textColor }}
             >
-              {queryText.length > 40 ? queryText.substring(0, 40) + "..." : queryText}
+              {truncatedQuery}
             </p>
 
             {/* Right triangular icon */}
@@ -166,7 +176,7 @@ function QueryNode({ data, selected }: NodeProps<QueryNodeData>) {
           style={{ backgroundColor: backgroundColor }}
         >
           <div className="text-xs" style={{ color: responseTextColor }}>
-            <MarkdownRenderer content={responseText} />
+            <MarkdownRenderer content={truncatedResponse} />
           </div>
         </div>
 
