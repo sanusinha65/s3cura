@@ -9,7 +9,6 @@ import ReactFlow, {
   Edge,
   Connection,
   NodeTypes,
-  useReactFlow,
   Viewport,
 } from "reactflow";
 import "reactflow/dist/style.css";
@@ -62,19 +61,66 @@ export default function Canvas() {
     };
   }, []);
 
-  // Return all nodes - lazy loading disabled for simplicity
+  // Viewport-based lazy loading: only render nodes visible (or nearly visible) in viewport
   const visibleNodes = useMemo(() => {
-    console.log("🎨 Canvas: allNodes count:", allNodes.length);
-    if (allNodes.length > 0) {
-      console.log("🎨 First node sample:", {
-        id: allNodes[0].id,
-        type: allNodes[0].type,
-        position: allNodes[0].position,
-        hasData: !!allNodes[0].data,
-      });
+    if (allNodes.length === 0) {
+      return [];
     }
-    return allNodes;
-  }, [allNodes]);
+
+    const zoom = viewport.zoom;
+    const x = viewport.x;
+    const y = viewport.y;
+
+    // Get viewport dimensions (assuming full screen, adjust if needed)
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1920;
+    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1080;
+
+    // Calculate visible area in world coordinates (accounting for zoom and pan)
+    const visibleLeft = -x / zoom;
+    const visibleRight = (-x + viewportWidth) / zoom;
+    const visibleTop = -y / zoom;
+    const visibleBottom = (-y + viewportHeight) / zoom;
+
+    // Add buffer zone
+    const buffer = VIEWPORT_BUFFER / zoom;
+    const bufferedLeft = visibleLeft - buffer;
+    const bufferedRight = visibleRight + buffer;
+    const bufferedTop = visibleTop - buffer;
+    const bufferedBottom = visibleBottom + buffer;
+
+    // Node dimensions (from constants in canvasSlice)
+    const NODE_WIDTH = 280;
+    const NODE_HEIGHT = 200;
+
+    // Filter nodes that are within the buffered viewport
+    const filtered = allNodes.filter((node) => {
+      const nodeX = node.position?.x || 0;
+      const nodeY = node.position?.y || 0;
+      
+      // Check if node overlaps with buffered viewport
+      const nodeRight = nodeX + NODE_WIDTH;
+      const nodeBottom = nodeY + NODE_HEIGHT;
+      
+      const isVisible =
+        nodeRight >= bufferedLeft &&
+        nodeX <= bufferedRight &&
+        nodeBottom >= bufferedTop &&
+        nodeY <= bufferedBottom;
+
+      // Always include selected node even if outside viewport
+      if (node.id === selectedNodeId) {
+        return true;
+      }
+
+      return isVisible;
+    });
+
+    console.log(
+      `🎨 Viewport filtering: ${allNodes.length} total → ${filtered.length} visible (viewport: ${Math.round(visibleLeft)},${Math.round(visibleTop)} to ${Math.round(visibleRight)},${Math.round(visibleBottom)})`
+    );
+
+    return filtered;
+  }, [allNodes, viewport, selectedNodeId]);
 
   // Filter edges to only show connections between visible nodes
   const visibleEdges = useMemo(() => {
@@ -153,7 +199,7 @@ export default function Canvas() {
     dispatch(deselectNode());
   }, [dispatch]);
 
-  const handleViewportChange = useCallback((newViewport: Viewport) => {
+  const handleViewportChange = useCallback((_event: any, newViewport: Viewport) => {
     setViewport(newViewport);
   }, []);
 
@@ -203,7 +249,7 @@ export default function Canvas() {
         selectNodesOnDrag={false}
         panOnDrag={[1, 2]}
         selectionOnDrag={false}
-        onMove={(_event, viewport) => handleViewportChange(viewport)}
+        onMove={handleViewportChange}
         nodeTypes={nodeTypes}
         defaultEdgeOptions={{
           type: "straight",
@@ -218,11 +264,10 @@ export default function Canvas() {
         minZoom={0.1}
         maxZoom={2}
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}
-        panOnDrag
         panOnScroll
         zoomOnScroll
         zoomOnPinch
-        onlyRenderVisibleElements={false}
+        onlyRenderVisibleElements={true}
       >
         <Background 
           color={isDarkMode ? "#52525b" : "#d4d4d8"} 
