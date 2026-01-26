@@ -224,15 +224,15 @@ export default function Timeline() {
         const labelY = transformedY - 35; // Fixed 35px above the line
         
         // Check if label would overlap with the node
-        // Node starts at transformedNodeX, so if label extends past node start, hide it
+        // Node starts at transformedNodeX, so if label extends significantly into node, hide it
         const NODE_WIDTH = 280;
         const labelWidth = 80; // Approximate width of timestamp text
         const labelRightEdge = labelX + labelWidth;
         
-        // Only show label if it doesn't overlap with the node
-        // Hide if label would extend into the node's space
-        if (labelRightEdge >= transformedNodeX - 10) {
-          return null; // Label would overlap node, hide it
+        // Only show label if it doesn't significantly overlap with the node
+        // Allow some overlap (20px buffer) to show timestamps when nodes are close to timeline
+        if (labelRightEdge > transformedNodeX + 20) {
+          return null; // Label would significantly overlap node, hide it
         }
         
         // Only show label if it's within reasonable bounds (not off-screen to the left)
@@ -243,7 +243,7 @@ export default function Timeline() {
         return (
           <div
             key={`label-right-${item.nodeId}`}
-            className="absolute pointer-events-auto hidden sm:block"
+            className="absolute pointer-events-auto"
             style={{
               left: `${labelX}px`,
               top: `${labelY}px`,
