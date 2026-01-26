@@ -42,49 +42,132 @@ A spatial canvas application where AI conversations are represented as interconn
 - **Authentication**: JWT (jsonwebtoken, bcryptjs)
 - **Markdown**: react-markdown with remark-gfm
 
-## Architecture Decisions
-
-### Canvas Library: React Flow
-**Rationale**: React Flow provides infinite canvas, pan/zoom, node connections, and excellent React integration. It's well-maintained and supports custom node rendering for our specific design requirements. The library handles viewport management and connection rendering efficiently.
-
-### State Management: Redux Toolkit
-**Rationale**: Redux Toolkit provides a robust, scalable solution for managing complex application state including canvas nodes, edges, chains, and authentication. It offers excellent TypeScript support, middleware for async operations, and persistence capabilities. While Zustand was initially considered, Redux Toolkit's ecosystem and tooling make it better suited for enterprise applications.
-
 ## Setup Instructions
 
-### Quick Start
-
-For detailed setup instructions, see **[SETUP.md](./SETUP.md)**.
-
 ### Prerequisites
-- Node.js 18+ and npm
-- MongoDB (local installation or MongoDB Atlas account)
-- Google Gemini API key
+- **Node.js** 18+ and npm (or yarn/pnpm)
+- **MongoDB** (local installation or MongoDB Atlas account)
+- **Google Gemini API key** from [Google AI Studio](https://aistudio.google.com/)
 
-### Quick Setup
+### Step 1: Clone and Install
 
-1. **Install dependencies**
-   ```bash
-   npm install
-   ```
+```bash
+# Clone the repository
+git clone <repository-url>
+cd s3cura
 
-2. **Set up environment variables**
+# Install dependencies
+npm install
+```
+
+### Step 2: Environment Configuration
+
+1. **Create environment file:**
    ```bash
    cp .env.example .env.local
    ```
-   
-   Then follow the detailed guide in [SETUP.md](./SETUP.md) to:
-   - Get your Gemini API key
-   - Set up MongoDB (local or Atlas)
-   - Generate JWT secret
 
-3. **Run the development server**
-   ```bash
-   npm run dev
+2. **Configure environment variables** in `.env.local`:
+   ```env
+   # Gemini API Key (get from https://aistudio.google.com/)
+   GEMINI_API_KEY=your_gemini_api_key_here
+
+   # MongoDB Connection String
+   # Local: mongodb://localhost:27017/mindmap
+   # Atlas: mongodb+srv://username:password@cluster.mongodb.net/mindmap
+   MONGODB_URI=your_mongodb_connection_string
+
+   # JWT Secret (generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+   JWT_SECRET=your_64_character_hex_string
+
+   # API URL (development)
+   NEXT_PUBLIC_API_URL=http://localhost:3000
    ```
 
-4. **Open your browser**
-   Navigate to [http://localhost:3000](http://localhost:3000)
+3. **Get your Gemini API Key:**
+   - Visit [Google AI Studio](https://aistudio.google.com/)
+   - Sign in and click "Get API Key"
+   - Create a new API key and copy it to `GEMINI_API_KEY`
+
+4. **Set up MongoDB:**
+   - **Option A (Local)**: Install MongoDB locally and use `mongodb://localhost:27017/mindmap`
+   - **Option B (Atlas)**: Create a free MongoDB Atlas account and get your connection string
+   - See [SETUP.md](./SETUP.md) for detailed MongoDB setup instructions
+
+5. **Generate JWT Secret:**
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   Copy the output to `JWT_SECRET`
+
+### Step 3: Run the Application
+
+```bash
+# Start development server
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+### Step 4: Create Your First Account
+
+1. Navigate to `/signup`
+2. Create an account with your email and password
+3. You'll be automatically logged in and redirected to the canvas
+4. Start creating nodes by typing in the query bar!
+
+### Detailed Setup Guide
+
+For comprehensive setup instructions including troubleshooting, see **[SETUP.md](./SETUP.md)**.
+
+## Architecture Decision Record (ADR)
+
+### ADR-001: Canvas Library Selection
+
+**Decision**: Use React Flow for the infinite canvas implementation.
+
+**Context**: 
+The application requires an infinite, interactive canvas where users can pan, zoom, and visualize interconnected nodes representing AI conversations. We needed a library that provides:
+- Infinite canvas with pan/zoom capabilities
+- Node-based rendering with custom components
+- Edge/connection rendering between nodes
+- Viewport management for performance
+- React integration and TypeScript support
+
+---
+
+### ADR-002: State Management Selection
+
+**Decision**: Use Redux Toolkit for application state management.
+
+**Context**:
+The application requires managing complex state including:
+- Canvas nodes and edges (potentially 1000+ items)
+- User authentication (token, user info)
+- Chain metadata and relationships
+- Viewport state
+- UI state (selected nodes, loading states)
+
+We needed a solution that provides:
+- Predictable state updates
+- TypeScript support
+- Middleware for async operations (API calls)
+- Persistence capabilities
+- DevTools for debugging
+- Scalability for enterprise use
+
+---
+
+## Video Demo
+
+A video demonstration showcasing all three stages of the application is available:
+
+**[📹 Video Demo - Google Drive](https://drive.google.com/drive/folders/17bSHnU0INRIOe4KJWsm1PrteapD_l_4l?usp=sharing)**
+
+The demo covers:
+1. **Stage 1**: Spatial canvas with node creation and connections
+2. **Stage 2**: Persistence, timestamps, and auto-save functionality
+3. **Stage 3**: Authentication, security, and lazy loading performance
 
 ## Project Structure
 
