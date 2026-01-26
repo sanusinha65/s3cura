@@ -36,6 +36,7 @@ export default function Canvas() {
   const allNodes = useAppSelector((state) => state.canvas.nodes);
   const allEdges = useAppSelector((state) => state.canvas.edges);
   const selectedNodeId = useAppSelector((state) => state.canvas.selectedNodeId);
+  const chains = useAppSelector((state) => state.canvas.chains);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -273,11 +274,26 @@ export default function Canvas() {
     <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
       <UserMenu />
       {isAuthenticated && hasInitiallyLoaded && validatedNodes.length === 0 && allNodes.length === 0 && (
-        <div className="absolute top-2 sm:top-4 left-2 sm:left-4 bg-blue-100 dark:bg-blue-900 p-2 sm:p-3 rounded-lg shadow-lg z-50 max-w-[calc(100%-1rem)] sm:max-w-none">
-          <p className="text-xs sm:text-sm text-blue-900 dark:text-blue-100 font-medium">
-            No nodes loaded. Check console for loading status.
-          </p>
-        </div>
+        <>
+          {chains.length === 0 ? (
+            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-50 text-center">
+              <div className="bg-white dark:bg-zinc-900 p-6 sm:p-8 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 max-w-md">
+                <p className="text-lg sm:text-xl font-semibold text-zinc-900 dark:text-zinc-100 mb-2">
+                  Welcome!
+                </p>
+                <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
+                  Type a prompt to get started
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="absolute top-2 sm:top-4 left-2 sm:left-4 bg-blue-100 dark:bg-blue-900 p-2 sm:p-3 rounded-lg shadow-lg z-50 max-w-[calc(100%-1rem)] sm:max-w-none">
+              <p className="text-xs sm:text-sm text-blue-900 dark:text-blue-100 font-medium">
+                No nodes loaded. Check console for loading status.
+              </p>
+            </div>
+          )}
+        </>
       )}
       <ReactFlow
         nodes={validatedNodes}
