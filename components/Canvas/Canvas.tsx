@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useEffect } from "react";
+import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import ReactFlow, {
   Background,
   Controls,
@@ -23,13 +23,15 @@ import {
 import QueryNode from "../Nodes/QueryNode";
 import Timeline from "../Timeline/Timeline";
 import UserMenu from "../UserMenu/UserMenu";
+import PerformanceMonitor from "../Debug/PerformanceMonitor";
 
 const nodeTypes: NodeTypes = {
   queryNode: QueryNode,
 };
 
 // Buffer zone for loading nodes (in pixels)
-const VIEWPORT_BUFFER = 500;
+// Reduced from 500 to 200 for better performance with many nodes
+const VIEWPORT_BUFFER = 200;
 
 export default function Canvas() {
   const dispatch = useAppDispatch();
@@ -101,15 +103,6 @@ export default function Canvas() {
       return [];
     }
 
-    // On initial load, if viewport hasn't been set by ReactFlow yet, show all nodes
-    // This ensures nodes are visible when the page first loads
-    const isInitialViewport = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1;
-    
-    if (isInitialViewport && allNodes.length > 0) {
-      console.log("🎨 Initial viewport detected, showing all nodes:", allNodes.length);
-      return allNodes;
-    }
-
     const zoom = viewport.zoom;
     const x = viewport.x;
     const y = viewport.y;
@@ -124,8 +117,13 @@ export default function Canvas() {
     const visibleTop = -y / zoom;
     const visibleBottom = (-y + viewportHeight) / zoom;
 
-    // Add buffer zone
-    const buffer = VIEWPORT_BUFFER / zoom;
+    // On initial load, use a slightly larger buffer to show more nodes initially
+    // But still filter - don't show ALL nodes!
+    const isInitialViewport = viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1;
+    const bufferMultiplier = isInitialViewport ? 1.2 : 1; // 1.2x buffer on initial load (minimal)
+    
+    // Add buffer zone (larger on initial load)
+    const buffer = (VIEWPORT_BUFFER * bufferMultiplier) / zoom;
     const bufferedLeft = visibleLeft - buffer;
     const bufferedRight = visibleRight + buffer;
     const bufferedTop = visibleTop - buffer;
@@ -159,9 +157,29 @@ export default function Canvas() {
       return isVisible;
     });
 
-    console.log(
-      `🎨 Viewport filtering: ${allNodes.length} total → ${filtered.length} visible (viewport: ${Math.round(visibleLeft)},${Math.round(visibleTop)} to ${Math.round(visibleRight)},${Math.round(visibleBottom)}, zoom: ${zoom.toFixed(2)})`
-    );
+    // Enhanced logging for lazy loading verification (throttled to avoid performance issues)
+    // Only log if there are many nodes or if efficiency is poor
+    if (allNodes.length > 50) {
+      const efficiency = allNodes.length > 0 
+        ? ((filtered.length / allNodes.length) * 100).toFixed(1)
+        : '0';
+      const savings = allNodes.length - filtered.length;
+      
+      // Only log if efficiency is poor (too many nodes visible)
+      // This helps identify performance issues without spamming console
+      if (parseFloat(efficiency) > 20) {
+        console.log(
+          `🎨 Lazy Loading: ${allNodes.length} total → ${filtered.length} visible (${efficiency}% efficiency, ${savings} hidden)`
+        );
+      }
+      
+      // Log warning if too many nodes are visible (potential issue)
+      if (allNodes.length > 100 && filtered.length > 100) {
+        console.warn(
+          `⚠️ Performance Warning: ${filtered.length} nodes visible. Consider reducing viewport buffer.`
+        );
+      }
+    }
 
     return filtered;
   }, [allNodes, viewport, selectedNodeId]);
@@ -172,7 +190,10 @@ export default function Canvas() {
     const filtered = allEdges.filter(
       (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target)
     );
-    console.log("🎨 Canvas: edges count:", allEdges.length, "→ filtered:", filtered.length);
+    // Only log edge count if debugging
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === 'true') {
+      console.log("🎨 Canvas: edges count:", allEdges.length, "→ filtered:", filtered.length);
+    }
     return filtered;
   }, [allEdges, visibleNodes]);
 
@@ -244,7 +265,8 @@ export default function Canvas() {
   }, [dispatch]);
 
   const handleViewportChange = useCallback((_event: any, newViewport: Viewport) => {
-    setViewport(newViewport);
+    // Viewport is updated directly in onMove for immediate updates
+    // This callback can be used for additional logic if needed
   }, []);
 
   // Ensure all edges are visible with white color (dark mode) or black (light mode)
@@ -268,7 +290,10 @@ export default function Canvas() {
     data: node.data || {},
   }));
 
-  console.log("🎨 Canvas render: validatedNodes count:", validatedNodes.length);
+  // Only log render count if debugging (check URL param)
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === 'true') {
+    console.log("🎨 Canvas render: validatedNodes count:", validatedNodes.length);
+  }
 
   return (
     <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
@@ -309,6 +334,9 @@ export default function Canvas() {
         panOnDrag={true}
         selectionOnDrag={false}
         onMove={(event, newViewport) => {
+          // Update viewport immediately for smooth visual updates
+          // ReactFlow handles rendering, we just update state for filtering
+          setViewport(newViewport);
           handleViewportChange(event, newViewport);
           // After viewport moves, we've fitted the view, so disable fitView
           if (shouldFitView) {
@@ -325,15 +353,15 @@ export default function Canvas() {
           },
           animated: false,
         }}
-        fitView={shouldFitView && validatedNodes.length > 0}
-        fitViewOptions={{ padding: 0.1, maxZoom: 1.5 }}
+        fitView={shouldFitView && validatedNodes.length > 0 && validatedNodes.length < 100}
+        fitViewOptions={{ padding: 0.1, maxZoom: 1.5, duration: 200 }}
         minZoom={0.1}
         maxZoom={2}
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}
         panOnScroll
         zoomOnScroll
         zoomOnPinch
-        onlyRenderVisibleElements={true}
+        onlyRenderVisibleElements={false}
       >
         <Background 
           color={isDarkMode ? "#52525b" : "#d4d4d8"} 
@@ -363,6 +391,11 @@ export default function Canvas() {
         />
         <Timeline />
       </ReactFlow>
+      {/* Performance Monitor - only show in development or with query param */}
+      {(process.env.NODE_ENV === 'development' || 
+        typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === 'true') && (
+        <PerformanceMonitor />
+      )}
     </div>
   );
 }
