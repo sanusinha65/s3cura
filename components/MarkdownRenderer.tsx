@@ -1,3 +1,4 @@
+import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -5,7 +6,7 @@ interface MarkdownRendererProps {
   content: string;
 }
 
-export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
+function MarkdownRenderer({ content }: MarkdownRendererProps) {
   return (
     <div className="prose prose-sm max-w-none dark:prose-invert">
       <ReactMarkdown
@@ -31,3 +32,6 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
     </div>
   );
 }
+
+// Memoize to prevent unnecessary re-renders
+export default memo(MarkdownRenderer);

@@ -1,13 +1,42 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useAppSelector } from "@/store/hooks";
 import { useViewport } from "reactflow";
 
 export default function Timeline() {
   const chains = useAppSelector((state) => state.canvas.chains);
-  const nodes = useAppSelector((state) => state.canvas.nodes);
+  // Use visible nodes from Canvas instead of all nodes for better performance
+  // For now, we'll filter nodes by viewport here too
+  const allNodes = useAppSelector((state) => state.canvas.nodes);
   const viewport = useViewport();
+  
+  // Filter nodes by viewport to only process visible ones
+  const nodes = useMemo(() => {
+    if (allNodes.length === 0) return [];
+    
+    const zoom = viewport.zoom;
+    const x = viewport.x;
+    const y = viewport.y;
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1920;
+    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1080;
+    
+    const visibleLeft = -x / zoom - 300; // Reduced buffer for timeline (was 1000)
+    const visibleRight = (-x + viewportWidth) / zoom + 300;
+    const visibleTop = -y / zoom - 300;
+    const visibleBottom = (-y + viewportHeight) / zoom + 300;
+    
+    return allNodes.filter((node) => {
+      const nodeX = node.position?.x || 0;
+      const nodeY = node.position?.y || 0;
+      return (
+        nodeX >= visibleLeft &&
+        nodeX <= visibleRight &&
+        nodeY >= visibleTop &&
+        nodeY <= visibleBottom
+      );
+    });
+  }, [allNodes, viewport]);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
   // Detect dark mode and listen for changes
@@ -49,12 +78,15 @@ export default function Timeline() {
     };
   };
 
-  console.log("🔍 Timeline render:", {
-    chainsCount: chains.length,
-    nodesCount: nodes.length,
-    chains: chains.map(c => ({ id: c.chainId, nodeCount: c.nodes?.length })),
-    nodes: nodes.map(n => ({ id: n.id, x: n.position.x, y: n.position.y })),
-  });
+  // Removed excessive console logging for performance
+  // Only log in debug mode
+  const isDebug = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === 'true';
+  if (isDebug && nodes.length > 0) {
+    console.log("🔍 Timeline render:", {
+      chainsCount: chains.length,
+      nodesCount: nodes.length,
+    });
+  }
 
   // Build timeline entries by row (same Y = same horizontal line)
   // Each distinct Y position gets its own timeline marker
@@ -70,8 +102,7 @@ export default function Timeline() {
   nodes.forEach((node) => {
     const y = node.position?.y ?? 0;
     if (y === 0) {
-      console.warn("⚠️ Node has Y=0:", node.id);
-      return;
+      return; // Skip nodes with Y=0
     }
     
     // Find existing row within threshold, or create new
@@ -95,7 +126,7 @@ export default function Timeline() {
         nodeId: node.id,
         nodes: [node],
       });
-      console.log(`✓ Created timeline entry for Y=${y}, node=${node.id}`);
+      // Removed console.log for performance
     } else {
       // Add to existing row
       const existing = rowMap.get(foundRow)!;
@@ -111,7 +142,7 @@ export default function Timeline() {
       if (nodeX < existing.x) {
         existing.x = nodeX;
       }
-      console.log(`  ↳ Added node ${node.id} to existing row Y=${foundRow}`);
+      // Removed console.log for performance
     }
   });
 
@@ -125,31 +156,14 @@ export default function Timeline() {
     }))
     .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
 
-  console.log("📊 Timeline entries:", chainData.map(d => {
-    const formatted = formatTimestamp(d.createdAt);
-    return {
-      y: d.y,
-      nodeCount: d.nodeCount,
-      date: formatted.date,
-      time: formatted.time,
-      x: d.x,
-    };
-  }));
+  // Removed excessive console logging for performance
 
   if (chainData.length === 0) {
-    console.warn("⚠️ No timeline entries to display");
     return null;
   }
 
   const TIMELINE_X = 150;
   const NODE_CENTER_Y_OFFSET = 100; // Half of node height (200/2)
-  
-  console.log("🎨 Timeline rendering with:", {
-    chainDataCount: chainData.length,
-    isDarkMode,
-    viewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom },
-    entries: chainData.map(d => ({ y: d.y, x: d.x, nodeId: d.nodeId }))
-  });
 
   const strokeColor = isDarkMode ? "#ffffff" : "#000000";
   const fillColor = isDarkMode ? "#ffffff" : "#000000";
