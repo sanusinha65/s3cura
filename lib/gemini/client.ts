@@ -10,9 +10,9 @@ const genAI = new GoogleGenerativeAI(apiKey);
 
 export async function generateResponse(query: string): Promise<string> {
   try {
-    // Use gemini-2.5-flash-preview-09-2025 model
+    // Use the stable gemini-2.5-flash model (the previous preview alias was retired)
     const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash-preview-09-2025",
+      model: "gemini-2.5-flash",
     });
 
     const result = await model.generateContent(query);
