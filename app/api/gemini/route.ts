@@ -28,9 +28,14 @@ export async function POST(request: NextRequest) {
       );
     }
     console.error("Error in Gemini API route:", error);
+    // Surface a temporary-overload condition as 503 with the specific message
+    // so the client can show a "try again" hint instead of a generic failure.
+    const message =
+      error instanceof Error ? error.message : "Failed to generate response";
+    const isOverloaded = message.toLowerCase().includes("overloaded");
     return NextResponse.json(
-      { error: "Failed to generate response" },
-      { status: 500 }
+      { error: message },
+      { status: isOverloaded ? 503 : 500 }
     );
   }
 }

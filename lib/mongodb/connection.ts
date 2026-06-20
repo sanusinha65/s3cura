@@ -1,6 +1,30 @@
 import mongoose from "mongoose";
+import dns from "dns";
 
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/mindmap";
+
+// Some local setups point Node's DNS resolver at a loopback address (e.g. a
+// VPN/proxy that isn't running), which makes the SRV lookup required by
+// mongodb+srv:// fail with ECONNREFUSED. When that's the case, fall back to a
+// public resolver so Atlas connections work. Override with DNS_SERVERS if set.
+function ensureWorkingDnsServers(): void {
+  const override = process.env.DNS_SERVERS?.split(",").map((s) => s.trim()).filter(Boolean);
+  if (override && override.length > 0) {
+    dns.setServers(override);
+    return;
+  }
+  const servers = dns.getServers();
+  const allLoopback =
+    servers.length === 0 ||
+    servers.every((s) => s.startsWith("127.") || s === "::1");
+  if (allLoopback) {
+    dns.setServers(["1.1.1.1", "8.8.8.8"]);
+  }
+}
+
+if (MONGODB_URI.includes("mongodb+srv://")) {
+  ensureWorkingDnsServers();
+}
 
 interface MongooseCache {
   conn: typeof mongoose | null;

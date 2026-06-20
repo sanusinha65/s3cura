@@ -10,6 +10,7 @@ import ReactFlow, {
   Connection,
   NodeTypes,
   Viewport,
+  ReactFlowInstance,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
@@ -22,8 +23,8 @@ import {
 } from "@/store/canvasSlice";
 import QueryNode from "../Nodes/QueryNode";
 import Timeline from "../Timeline/Timeline";
-import UserMenu from "../UserMenu/UserMenu";
 import PerformanceMonitor from "../Debug/PerformanceMonitor";
+import { filterByActiveChat } from "@/store/selectors";
 
 const nodeTypes: NodeTypes = {
   queryNode: QueryNode,
@@ -35,15 +36,87 @@ const VIEWPORT_BUFFER = 200;
 
 export default function Canvas() {
   const dispatch = useAppDispatch();
-  const allNodes = useAppSelector((state) => state.canvas.nodes);
-  const allEdges = useAppSelector((state) => state.canvas.edges);
+  const rawNodes = useAppSelector((state) => state.canvas.nodes);
+  const rawEdges = useAppSelector((state) => state.canvas.edges);
   const selectedNodeId = useAppSelector((state) => state.canvas.selectedNodeId);
-  const chains = useAppSelector((state) => state.canvas.chains);
+  const allChains = useAppSelector((state) => state.canvas.chains);
+  const activeChatId = useAppSelector((state) => state.chat.activeChatId);
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [hasInitiallyLoaded, setHasInitiallyLoaded] = useState(false);
   const [shouldFitView, setShouldFitView] = useState(false);
+
+  // Container-relative size so viewport/lazy-load math is correct inside the
+  // middle flex panel (was previously based on window.innerWidth/Height).
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 1920, h: 1080 });
+
+  // Restrict what the canvas renders to the active chat's chains.
+  const { nodes: allNodes, edges: allEdges } = useMemo(
+    () => filterByActiveChat(rawNodes, rawEdges, allChains, activeChatId),
+    [rawNodes, rawEdges, allChains, activeChatId]
+  );
+  // Chains belonging to the active chat (drives empty-state messaging).
+  const chains = useMemo(
+    () =>
+      activeChatId
+        ? allChains.filter(
+            (c) => (c.chatId ?? "chat-default") === activeChatId
+          )
+        : [],
+    [allChains, activeChatId]
+  );
+
+  // Measure the container and keep size in sync via ResizeObserver.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setSize({ w: rect.width, h: rect.height });
+      }
+    };
+    update();
+
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Imperative recenter: ReactFlow's `fitView` prop only reliably applies on
+  // init, so for post-mount recentering we call the instance's fitView().
+  const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
+  const recenter = useCallback(() => {
+    // Defer so React Flow has the latest nodes measured before fitting.
+    requestAnimationFrame(() => {
+      rfInstanceRef.current?.fitView({
+        padding: 0.1,
+        maxZoom: 1.5,
+        duration: 300,
+      });
+    });
+  }, []);
+
+  // Recenter the view whenever the active chat changes.
+  useEffect(() => {
+    if (activeChatId) {
+      recenter();
+    }
+  }, [activeChatId, recenter]);
+
+  // Recenter when the active chat's node count grows (e.g. a new chain was
+  // started, or a child branch was added) so freshly created nodes — which are
+  // positioned below the existing graph — are brought into view.
+  const prevNodeCountRef = useRef(0);
+  useEffect(() => {
+    if (allNodes.length > prevNodeCountRef.current) {
+      recenter();
+    }
+    prevNodeCountRef.current = allNodes.length;
+  }, [allNodes.length, recenter]);
 
   // Detect dark mode and listen for changes
   useEffect(() => {
@@ -107,9 +180,10 @@ export default function Canvas() {
     const x = viewport.x;
     const y = viewport.y;
 
-    // Get viewport dimensions (assuming full screen, adjust if needed)
-    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1920;
-    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1080;
+    // Get viewport dimensions from the measured container (not the window),
+    // so lazy loading is correct when the canvas is a middle flex panel.
+    const viewportWidth = size.w;
+    const viewportHeight = size.h;
 
     // Calculate visible area in world coordinates (accounting for zoom and pan)
     const visibleLeft = -x / zoom;
@@ -182,7 +256,7 @@ export default function Canvas() {
     }
 
     return filtered;
-  }, [allNodes, viewport, selectedNodeId]);
+  }, [allNodes, viewport, selectedNodeId, size]);
 
   // Filter edges to only show connections between visible nodes
   const visibleEdges = useMemo(() => {
@@ -224,14 +298,16 @@ export default function Canvas() {
       }, [] as Node[]);
 
       if (updatedNodes.length > 0) {
-        const finalNodes = allNodes.map((node) => {
+        // Merge into the FULL node array (not the active-chat-filtered subset),
+        // otherwise we'd wipe other chats' nodes from the global store.
+        const finalNodes = rawNodes.map((node) => {
           const updated = updatedNodes.find((n: Node) => n.id === node.id);
           return updated || node;
         });
         dispatch(setNodes(finalNodes));
       }
     },
-    [allNodes, dispatch]
+    [rawNodes, allNodes, dispatch]
   );
 
   const handleEdgesChange = useCallback(
@@ -296,8 +372,24 @@ export default function Canvas() {
   }
 
   return (
-    <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
-      <UserMenu />
+    <div ref={containerRef} className="w-full h-full relative bg-zinc-50 dark:bg-zinc-950">
+      {/* Recenter button */}
+      <button
+        onClick={recenter}
+        className="absolute top-3 left-3 z-50 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 shadow-sm hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+        type="button"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
+          <path
+            d="M12 2v3M12 19v3M2 12h3M19 12h3"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+        Recenter
+      </button>
       {isAuthenticated && hasInitiallyLoaded && validatedNodes.length === 0 && allNodes.length === 0 && (
         <>
           {chains.length === 0 ? (
@@ -321,6 +413,9 @@ export default function Canvas() {
         </>
       )}
       <ReactFlow
+        onInit={(instance) => {
+          rfInstanceRef.current = instance;
+        }}
         nodes={validatedNodes}
         edges={styledEdges}
         onNodesChange={handleNodesChange}
@@ -391,9 +486,9 @@ export default function Canvas() {
         />
         <Timeline />
       </ReactFlow>
-      {/* Performance Monitor - only show in development or with query param */}
-      {(process.env.NODE_ENV === 'development' || 
-        typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === 'true') && (
+      {/* Performance Monitor - opt-in only via ?debug=true */}
+      {typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('debug') === 'true' && (
         <PerformanceMonitor />
       )}
     </div>

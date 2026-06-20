@@ -1,0 +1,32 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        # NEXT_PUBLIC_* is inlined at build time; set your public URL here.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+        # Needed at build because the Gemini client validates the key on import.
+        GEMINI_API_KEY: ${GEMINI_API_KEY:-build-time-placeholder}
+    ports:
+      - "3000:3000"
+    environment:
+      # Runtime secrets — supplied from your shell or a .env file (not baked in).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?set GEMINI_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      # Defaults to the bundled mongo service below; override for Atlas.
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/mindmap}
+      NODE_ENV: production
+    depends_on:
+      - mongo
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

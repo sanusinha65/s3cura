@@ -3,13 +3,21 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAppSelector } from "@/store/hooks";
 import { useViewport } from "reactflow";
+import { filterByActiveChat } from "@/store/selectors";
 
 export default function Timeline() {
   const chains = useAppSelector((state) => state.canvas.chains);
-  // Use visible nodes from Canvas instead of all nodes for better performance
-  // For now, we'll filter nodes by viewport here too
-  const allNodes = useAppSelector((state) => state.canvas.nodes);
+  const rawNodes = useAppSelector((state) => state.canvas.nodes);
+  const rawEdges = useAppSelector((state) => state.canvas.edges);
+  const activeChatId = useAppSelector((state) => state.chat.activeChatId);
   const viewport = useViewport();
+
+  // Only consider the active chat's nodes so timeline markers don't leak in
+  // from other chats' chains.
+  const allNodes = useMemo(
+    () => filterByActiveChat(rawNodes, rawEdges, chains, activeChatId).nodes,
+    [rawNodes, rawEdges, chains, activeChatId]
+  );
   
   // Filter nodes by viewport to only process visible ones
   const nodes = useMemo(() => {

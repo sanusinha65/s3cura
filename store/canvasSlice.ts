@@ -10,6 +10,7 @@ const NODE_WIDTH = 280;
 const NODE_HEIGHT = 200;
 const CHAIN_SPACING = 300;
 const NODE_SPACING = 300; // Increased spacing between nodes in a chain
+const BRANCH_V_SPACING = 220; // Vertical offset between sibling branches of one parent
 
 interface CanvasState {
   nodes: Node[];
@@ -95,21 +96,25 @@ const canvasSlice = createSlice({
         (n) => (n.data as QueryNodeData).chainId === chainId
       );
       
-      // Find the rightmost node in the chain
-      const rightmostNode = chainNodes.reduce((rightmost, node) => {
-        if (!rightmost || node.position.x > rightmost.position.x) {
-          return node;
-        }
-        return rightmost;
-      }, null as Node | null);
-
       const newNodeId = `node-${state.nodeIdCounter}`;
-      
-      // Position new node to the right of the rightmost node in the chain
-      const newX = rightmostNode 
-        ? (rightmostNode.position.x || 0) + NODE_SPACING 
-        : (parentNode.position.x || 0) + NODE_SPACING;
-      const newY = parentNode.position.y || 0;
+
+      // Branch off the actual selected parent rather than appending to the
+      // chain's end. The first child continues horizontally; additional
+      // children of the same parent fan out vertically so siblings never
+      // share a Y line (which loadChainsFromDB's same-Y heuristic would
+      // otherwise wrongly chain together).
+      const existingChildCount = state.edges.filter(
+        (e) => e.source === parentNodeId
+      ).length;
+      const isFirstChild = existingChildCount === 0;
+
+      const newX = (parentNode.position.x || 0) + NODE_SPACING;
+      const newY = isFirstChild
+        ? parentNode.position.y || 0
+        : (parentNode.position.y || 0) + existingChildCount * BRANCH_V_SPACING;
+
+      const sourceHandle = isFirstChild ? "source-right" : "source-bottom";
+      const targetHandle = isFirstChild ? "target-left" : "target-top";
 
       // Check if a node with this exact query already exists in the chain
       const existingNode = chainNodes.find(
@@ -142,9 +147,9 @@ const canvasSlice = createSlice({
         const newEdge: Edge = {
           id: edgeId,
           source: parentNodeId,
-          sourceHandle: "source-right",
+          sourceHandle: sourceHandle,
           target: newNodeId,
-          targetHandle: "target-left",
+          targetHandle: targetHandle,
           type: "straight",
           style: { 
             stroke: "#000000", 
@@ -193,15 +198,23 @@ const canvasSlice = createSlice({
     },
     startNewChain: (
       state,
-      action: PayloadAction<{ query: string; response: string }>
+      action: PayloadAction<{
+        query: string;
+        response: string;
+        chatId?: string;
+        title?: string;
+      }>
     ) => {
-      const { query, response } = action.payload;
+      const { query, response, chatId, title } = action.payload;
       const chainId = `chain-${state.chainIdCounter}`;
       const newNodeId = `node-${state.nodeIdCounter}`;
 
       // New chain starts at first node X position, Y below latest chain
       const newY = state.latestChainY + CHAIN_SPACING;
       const newX = FIRST_NODE_X;
+
+      // Auto-derive a short title from the first prompt when none is provided.
+      const chainTitle = title || truncateText(query.trim(), 6);
 
       const newNode: QueryNode = {
         id: newNodeId,
@@ -218,6 +231,8 @@ const canvasSlice = createSlice({
 
       const newChain: Chain = {
         chainId,
+        chatId,
+        title: chainTitle,
         userId: "", // Will be set when saving to DB
         nodes: [newNode],
         createdAt: new Date().toISOString(),

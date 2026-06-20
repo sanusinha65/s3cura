@@ -7,6 +7,14 @@ const ChainSchema = new Schema<Chain>(
       type: String,
       required: true,
     },
+    chatId: {
+      type: String,
+      required: false,
+    },
+    title: {
+      type: String,
+      required: false,
+    },
     userId: {
       type: String,
       required: true,

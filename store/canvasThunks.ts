@@ -21,9 +21,12 @@ export const saveChainToDB =
       return;
     }
 
+    // Fall back to the active chat when a chain has no chatId yet.
+    const activeChatId = getState().chat.activeChatId || undefined;
+
     // Try to find existing chain, or construct it from nodes
     let chain = state.chains.find((c: Chain) => c.chainId === chainId);
-    
+
     if (!chain) {
       const firstNode = chainNodes[0] as any;
       chain = {
@@ -34,6 +37,7 @@ export const saveChainToDB =
         updatedAt: new Date().toISOString(),
         x: firstNode.position?.x || 0,
         y: firstNode.position?.y || 0,
+        chatId: activeChatId,
       };
     }
 
@@ -42,6 +46,7 @@ export const saveChainToDB =
       userId,
       nodes: chainNodes as any,
       updatedAt: new Date().toISOString(),
+      chatId: chain.chatId || activeChatId,
     };
 
     try {
