@@ -1,18 +1,18 @@
 import { AppDispatch, RootState } from "./store";
-import { updateChain } from "./canvasSlice";
-import { Chain } from "@/types/chain";
+import { updateChat } from "./canvasSlice";
+import { Chat } from "@/types/chat";
 
-export const saveChainToDB =
-  (chainId: string, token: string) =>
+/**
+ * Persist a whole chat (its embedded chains + nodes) to the DB as one document,
+ * then merge the saved version back into state.
+ */
+export const saveChatToDB =
+  (chatId: string, token: string) =>
   async (dispatch: AppDispatch, getState: () => RootState) => {
     const state = getState().canvas;
-    
-    // Filter nodes by chainId
-    const chainNodes = state.nodes.filter(
-      (node: any) => (node.data as any)?.chainId === chainId
-    );
-    
-    if (chainNodes.length === 0) {
+
+    const chat = state.chats.find((c: Chat) => c.chatId === chatId);
+    if (!chat) {
       return;
     }
 
@@ -21,51 +21,32 @@ export const saveChainToDB =
       return;
     }
 
-    // Try to find existing chain, or construct it from nodes
-    let chain = state.chains.find((c: Chain) => c.chainId === chainId);
-    
-    if (!chain) {
-      const firstNode = chainNodes[0] as any;
-      chain = {
-        chainId,
-        userId: "",
-        nodes: chainNodes as any,
-        createdAt: firstNode.data?.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        x: firstNode.position?.x || 0,
-        y: firstNode.position?.y || 0,
-      };
-    }
-
-    const updatedChain: Chain = {
-      ...chain,
+    const payload: Chat = {
+      ...chat,
       userId,
-      nodes: chainNodes as any,
       updatedAt: new Date().toISOString(),
     };
 
     try {
-      const response = await fetch(`/api/chains/${chainId}`, {
+      const response = await fetch(`/api/chats/${chatId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(updatedChain),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
-        throw new Error(`Failed to save chain: ${response.status}`);
+        throw new Error(`Failed to save chat: ${response.status}`);
       }
 
-      const savedChain = await response.json();
-      const savedChainData = savedChain.chain || updatedChain;
-      dispatch(updateChain(savedChainData));
-      
-      // Return success indicator
-      return { success: true, chain: savedChainData };
+      const saved = await response.json();
+      dispatch(updateChat(saved.chat || payload));
+
+      return { success: true, chat: saved.chat || payload };
     } catch (error) {
-      console.error("Error saving chain:", error);
+      console.error("Error saving chat:", error);
       throw error;
     }
   };

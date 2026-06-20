@@ -21,9 +21,8 @@ import {
   deselectNode,
 } from "@/store/canvasSlice";
 import QueryNode from "../Nodes/QueryNode";
-import Timeline from "../Timeline/Timeline";
-import UserMenu from "../UserMenu/UserMenu";
 import PerformanceMonitor from "../Debug/PerformanceMonitor";
+import type { QueryNodeData } from "@/types/node";
 
 const nodeTypes: NodeTypes = {
   queryNode: QueryNode,
@@ -35,15 +34,61 @@ const VIEWPORT_BUFFER = 200;
 
 export default function Canvas() {
   const dispatch = useAppDispatch();
+  // The store already rebuilds nodes/edges to contain only the active chat's
+  // data (all of its chain rows), so we can use them directly.
   const allNodes = useAppSelector((state) => state.canvas.nodes);
   const allEdges = useAppSelector((state) => state.canvas.edges);
   const selectedNodeId = useAppSelector((state) => state.canvas.selectedNodeId);
-  const chains = useAppSelector((state) => state.canvas.chains);
+  const activeChat = useAppSelector((state) =>
+    state.canvas.chats.find((c) => c.chatId === state.canvas.selectedChatId)
+  );
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [hasInitiallyLoaded, setHasInitiallyLoaded] = useState(false);
   const [shouldFitView, setShouldFitView] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+
+  // Per-row labels: each chain's title positioned at its first node (in world
+  // coords), transformed to screen space via the current viewport.
+  const chainLabels = useMemo(() => {
+    if (!activeChat) return [];
+    return activeChat.chains
+      .map((chain) => {
+        const first = [...chain.nodes].sort(
+          (a, b) =>
+            new Date((a.data as QueryNodeData)?.createdAt || 0).getTime() -
+            new Date((b.data as QueryNodeData)?.createdAt || 0).getTime()
+        )[0];
+        if (!first) return null;
+        return {
+          chainId: chain.chainId,
+          title: chain.title,
+          x: first.position?.x ?? 0,
+          y: first.position?.y ?? 0,
+        };
+      })
+      .filter(Boolean) as {
+      chainId: string;
+      title: string;
+      x: number;
+      y: number;
+    }[];
+  }, [activeChat]);
+
+  // Measure the canvas container so lazy-loading math reflects the real
+  // (no longer full-screen) viewport. Falls back to window size pre-mount.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () =>
+      setContainerSize({ width: el.clientWidth, height: el.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Detect dark mode and listen for changes
   useEffect(() => {
@@ -107,9 +152,20 @@ export default function Canvas() {
     const x = viewport.x;
     const y = viewport.y;
 
-    // Get viewport dimensions (assuming full screen, adjust if needed)
-    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1920;
-    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1080;
+    // Get viewport dimensions from the measured canvas container (the canvas is
+    // no longer full-screen). Fall back to window size before first measurement.
+    const viewportWidth =
+      containerSize.width > 0
+        ? containerSize.width
+        : typeof window !== "undefined"
+        ? window.innerWidth
+        : 1920;
+    const viewportHeight =
+      containerSize.height > 0
+        ? containerSize.height
+        : typeof window !== "undefined"
+        ? window.innerHeight
+        : 1080;
 
     // Calculate visible area in world coordinates (accounting for zoom and pan)
     const visibleLeft = -x / zoom;
@@ -182,7 +238,7 @@ export default function Canvas() {
     }
 
     return filtered;
-  }, [allNodes, viewport, selectedNodeId]);
+  }, [allNodes, viewport, selectedNodeId, containerSize]);
 
   // Filter edges to only show connections between visible nodes
   const visibleEdges = useMemo(() => {
@@ -296,30 +352,40 @@ export default function Canvas() {
   }
 
   return (
-    <div className="w-full h-screen relative bg-zinc-50 dark:bg-zinc-950">
-      <UserMenu />
+    <div
+      ref={containerRef}
+      className="w-full h-full relative bg-zinc-50 dark:bg-zinc-950"
+    >
       {isAuthenticated && hasInitiallyLoaded && validatedNodes.length === 0 && allNodes.length === 0 && (
-        <>
-          {chains.length === 0 ? (
-            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-50 text-center">
-              <div className="bg-white dark:bg-zinc-900 p-6 sm:p-8 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 max-w-md">
-                <p className="text-lg sm:text-xl font-semibold text-zinc-900 dark:text-zinc-100 mb-2">
-                  Welcome!
-                </p>
-                <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
-                  Type a prompt to get started
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="absolute top-2 sm:top-4 left-2 sm:left-4 bg-blue-100 dark:bg-blue-900 p-2 sm:p-3 rounded-lg shadow-lg z-50 max-w-[calc(100%-1rem)] sm:max-w-none">
-              <p className="text-xs sm:text-sm text-blue-900 dark:text-blue-100 font-medium">
-                No nodes loaded. Check console for loading status.
-              </p>
-            </div>
-          )}
-        </>
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-50 text-center">
+          <div className="bg-white dark:bg-zinc-900 p-6 sm:p-8 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 max-w-md">
+            <p className="text-lg sm:text-xl font-semibold text-zinc-900 dark:text-zinc-100 mb-2">
+              Loading conversation…
+            </p>
+            <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400">
+              Use the chat panel on the right to continue.
+            </p>
+          </div>
+        </div>
       )}
+
+      {/* Per-chain (row) title labels, positioned above each row's first node. */}
+      <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        {chainLabels.map((label) => {
+          const screenX = label.x * viewport.zoom + viewport.x;
+          const screenY = label.y * viewport.zoom + viewport.y;
+          return (
+            <div
+              key={label.chainId}
+              className="absolute max-w-[240px] truncate rounded-md bg-white/85 dark:bg-zinc-900/85 px-2 py-0.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 shadow-sm border border-zinc-200 dark:border-zinc-700"
+              style={{ left: screenX, top: screenY - 26 }}
+              title={label.title}
+            >
+              {label.title}
+            </div>
+          );
+        })}
+      </div>
       <ReactFlow
         nodes={validatedNodes}
         edges={styledEdges}
@@ -389,7 +455,6 @@ export default function Canvas() {
             border: `1px solid ${isDarkMode ? "#52525b" : "#e4e4e7"}`,
           }}
         />
-        <Timeline />
       </ReactFlow>
       {/* Performance Monitor - only show in development or with query param */}
       {(process.env.NODE_ENV === 'development' || 

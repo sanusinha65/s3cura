@@ -1,134 +1,148 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import Canvas from "@/components/Canvas/Canvas";
-import QueryBar from "@/components/QueryBar/QueryBar";
+import Sidebar from "@/components/Sidebar/Sidebar";
+import ChatPanel from "@/components/ChatPanel/ChatPanel";
+import EmptyChatScreen from "@/components/EmptyChatScreen/EmptyChatScreen";
+import ViewToggle, { ViewMode } from "@/components/ViewToggle/ViewToggle";
 import AuthGuard from "@/components/Auth/AuthGuard";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
-import { loadChainsFromDB } from "@/store/canvasSlice";
+import { loadChatsFromDB, selectChat } from "@/store/canvasSlice";
 
 export default function Home() {
   const dispatch = useAppDispatch();
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const token = useAppSelector((state) => state.auth.token);
   const userId = useAppSelector((state) => state.auth.userId);
-  
+  const activeChatId = useAppSelector((state) => state.canvas.selectedChatId);
+  // Ephemeral UI preference for how the active conversation is shown.
+  const [viewMode, setViewMode] = useState<ViewMode>("both");
+
   // Prevent multiple loads
   const hasLoadedRef = useRef(false);
   const loadingRef = useRef(false);
 
-  // Reusable function to load chains from API
-  const loadChainsFromAPI = useCallback(async (forceReload = false) => {
-    if (!isAuthenticated || !token || !userId) {
-      return;
-    }
-
-    // Skip if already loading
-    if (loadingRef.current) {
-      console.log("⏸️ Already loading chains, skipping...");
-      return;
-    }
-
-    // Skip if already loaded and not forcing reload
-    if (hasLoadedRef.current && !forceReload) {
-      console.log("⏸️ Chains already loaded, skipping...");
-      return;
-    }
-
-    loadingRef.current = true;
-    console.log("📡 Starting to load chains...", { forceReload });
-    
-    try {
-      const response = await fetch("/api/chains", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      console.log("📡 API response status:", response.status);
-
-      if (response.ok) {
-        const data = await response.json();
-        const chains = data.chains || [];
-        console.log("📦 Received chains from API:", chains.length);
-        
-        // Deduplicate chains by chainId, generate chainId for chains missing it
-        const chainMap = new Map();
-        
-        chains.forEach((chain: any, index: number) => {
-          // Generate chainId if missing
-          let chainId = chain.chainId;
-          
-          if (!chainId) {
-            // Use _id if available (MongoDB _id), otherwise generate one
-            chainId = chain._id ? `chain-${chain._id}` : `chain-generated-${Date.now()}-${index}`;
-            console.warn(`⚠️ Chain missing chainId, generated: ${chainId} from _id: ${chain._id}`);
-          }
-          
-          // Use chainId as key for deduplication
-          if (!chainMap.has(chainId)) {
-            chainMap.set(chainId, {
-              ...chain,
-              chainId, // Ensure chainId is set
-              userId,
-            });
-          } else {
-            console.warn(`⚠️ Duplicate chain with chainId ${chainId} found and skipped in API response`);
-          }
-        });
-        
-        const uniqueChains = Array.from(chainMap.values());
-        console.log("✅ Dispatching", uniqueChains.length, "unique chains to Redux");
-        dispatch(loadChainsFromDB(uniqueChains));
-        hasLoadedRef.current = true;
-      } else {
-        const errorText = await response.text();
-        console.error("❌ Failed to load chains:", response.status, errorText);
+  // Reusable function to load chats from the API
+  const loadChatsFromAPI = useCallback(
+    async (forceReload = false) => {
+      if (!isAuthenticated || !token || !userId) {
+        return;
       }
-    } catch (error) {
-      console.error("❌ Error loading chains:", error);
-    } finally {
-      loadingRef.current = false;
-    }
-  }, [isAuthenticated, token, userId, dispatch]);
+      if (loadingRef.current) return;
+      if (hasLoadedRef.current && !forceReload) return;
+
+      loadingRef.current = true;
+      try {
+        const response = await fetch("/api/chats", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const chats = data.chats || [];
+          dispatch(loadChatsFromDB(chats));
+          hasLoadedRef.current = true;
+        } else {
+          const errorText = await response.text();
+          console.error("❌ Failed to load chats:", response.status, errorText);
+        }
+      } catch (error) {
+        console.error("❌ Error loading chats:", error);
+      } finally {
+        loadingRef.current = false;
+      }
+    },
+    [isAuthenticated, token, userId, dispatch]
+  );
 
   useEffect(() => {
-    // Reset load state when user changes
+    // Reset load state when the user changes
     hasLoadedRef.current = false;
   }, [userId]);
 
   // Initial load on mount
   useEffect(() => {
-    loadChainsFromAPI(false);
-  }, [loadChainsFromAPI]);
+    loadChatsFromAPI(false);
+  }, [loadChatsFromAPI]);
 
-  // Reload chains when window regains focus (in case data was updated in another tab)
+  // The open conversation is parameterised in the URL (?chat=<chatId>) so it
+  // survives a page refresh. On mount, restore the active chat from the URL.
+  const restoredFromUrlRef = useRef(false);
   useEffect(() => {
-    const handleFocus = () => {
-      console.log("🔄 Window focused, reloading chains...");
-      loadChainsFromAPI(true);
-    };
+    if (restoredFromUrlRef.current) return;
+    restoredFromUrlRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const chatId = params.get("chat");
+    if (chatId) {
+      dispatch(selectChat(chatId));
+    }
+  }, [dispatch]);
 
+  // Keep the URL in sync with the active chat (without navigation), so
+  // refreshing or sharing the link reopens the same conversation.
+  useEffect(() => {
+    if (!restoredFromUrlRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const current = params.get("chat");
+    if (activeChatId === current) return;
+
+    if (activeChatId) {
+      params.set("chat", activeChatId);
+    } else {
+      params.delete("chat");
+    }
+    const query = params.toString();
+    const newUrl = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    window.history.replaceState(null, "", newUrl);
+  }, [activeChatId]);
+
+  // Reload chats when window regains focus (data may have changed elsewhere)
+  useEffect(() => {
+    const handleFocus = () => loadChatsFromAPI(true);
     window.addEventListener("focus", handleFocus);
     return () => window.removeEventListener("focus", handleFocus);
-  }, [loadChainsFromAPI]);
+  }, [loadChatsFromAPI]);
 
-  // Expose reload function globally for use after saves
+  // Expose a reload function globally for use after saves
   useEffect(() => {
-    (window as any).reloadChains = () => {
-      console.log("🔄 Manual reload triggered");
-      loadChainsFromAPI(true);
+    (window as unknown as { reloadChats: () => void }).reloadChats = () => {
+      loadChatsFromAPI(true);
     };
     return () => {
-      delete (window as any).reloadChains;
+      delete (window as unknown as { reloadChats?: () => void }).reloadChats;
     };
-  }, [loadChainsFromAPI]);
+  }, [loadChatsFromAPI]);
+
+  const showCanvas = viewMode === "both" || viewMode === "mindmap";
+  const showChat = viewMode === "both" || viewMode === "chat";
 
   return (
     <AuthGuard>
-      <div className="w-full h-screen relative">
-        <Canvas />
-        <QueryBar />
+      <div className="flex h-screen w-full overflow-hidden">
+        <Sidebar />
+        {activeChatId ? (
+          <div className="flex flex-1 min-w-0 flex-col">
+            {/* View-mode top bar */}
+            <div className="flex items-center justify-center border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2">
+              <ViewToggle value={viewMode} onChange={setViewMode} />
+            </div>
+            {/* Content row: mindmap and/or chat depending on the mode */}
+            <div className="flex flex-1 min-h-0 w-full">
+              {showCanvas && (
+                <main className="relative flex-1 min-w-0">
+                  <Canvas />
+                </main>
+              )}
+              {showChat &&
+                (viewMode === "chat" ? <ChatPanel expanded /> : <ChatPanel />)}
+            </div>
+          </div>
+        ) : (
+          <main className="relative flex-1 min-w-0">
+            <EmptyChatScreen />
+          </main>
+        )}
       </div>
     </AuthGuard>
   );

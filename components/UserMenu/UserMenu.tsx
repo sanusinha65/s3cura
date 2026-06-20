@@ -4,8 +4,19 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAppSelector, useAppDispatch } from "@/store/hooks";
 import { clearAuth } from "@/store/authSlice";
+import { selectChat } from "@/store/canvasSlice";
 
-export default function UserMenu() {
+interface UserMenuProps {
+  /** Wrapper positioning classes. Defaults to the floating top-right placement. */
+  className?: string;
+  /** Vertical position of the dropdown relative to the trigger. */
+  menuPosition?: "top" | "bottom";
+}
+
+export default function UserMenu({
+  className = "absolute top-2 sm:top-4 right-2 sm:right-4 z-50",
+  menuPosition = "bottom",
+}: UserMenuProps = {}) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const email = useAppSelector((state) => state.auth.email);
@@ -30,6 +41,8 @@ export default function UserMenu() {
   }, [isOpen]);
 
   const handleLogout = () => {
+    // Clear the persisted active conversation so it doesn't leak to the next user.
+    dispatch(selectChat(null));
     dispatch(clearAuth());
     router.push("/login");
   };
@@ -45,7 +58,7 @@ export default function UserMenu() {
   };
 
   return (
-    <div className="absolute top-2 sm:top-4 right-2 sm:right-4 z-50" ref={dropdownRef}>
+    <div className={className} ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors border-2 border-zinc-300 dark:border-zinc-600"
@@ -57,7 +70,11 @@ export default function UserMenu() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-40 sm:w-48 bg-white dark:bg-zinc-800 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+        <div
+          className={`absolute left-0 w-40 sm:w-48 bg-white dark:bg-zinc-800 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 overflow-hidden z-50 ${
+            menuPosition === "top" ? "bottom-full mb-2" : "mt-2"
+          }`}
+        >
           <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-700">
             <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
               {email || "User"}

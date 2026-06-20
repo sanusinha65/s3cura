@@ -3,6 +3,27 @@
 import { useEffect, useState, useRef } from "react";
 import { useAppSelector } from "@/store/hooks";
 
+/** Gauge/activity icon for the collapsed performance monitor trigger. */
+function GaugeIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 20a8 8 0 1 0-8-8" />
+      <path d="M12 12l4-2" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 /**
  * Performance Monitor Component
  * 
@@ -21,9 +42,26 @@ export default function PerformanceMonitor() {
   const [visibleEdgeCount, setVisibleEdgeCount] = useState(0);
   const [renderTime, setRenderTime] = useState(0);
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
-  const [isVisible, setIsVisible] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const frameCountRef = useRef(0);
-  const lastTimeRef = useRef(performance.now());
+  const lastTimeRef = useRef(0);
+
+  // Close dropdown when clicking outside (same pattern as UserMenu).
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    if (isOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isOpen]);
 
   // Monitor ReactFlow's rendered nodes
   useEffect(() => {
@@ -96,32 +134,35 @@ export default function PerformanceMonitor() {
     ? allNodes.length - visibleNodeCount
     : 0;
 
-  if (!isVisible) {
-    return (
-      <button
-        onClick={() => setIsVisible(true)}
-        className="fixed bottom-4 right-4 bg-blue-500 text-white px-4 py-2 rounded-lg shadow-lg z-50"
-      >
-        Show Debug
-      </button>
-    );
-  }
-
   return (
-    <div className="fixed bottom-4 right-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg p-4 z-50 max-w-sm">
-      <div className="flex justify-between items-center mb-2">
-        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          Performance Monitor
-        </h3>
-        <button
-          onClick={() => setIsVisible(false)}
-          className="text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-        >
-          ✕
-        </button>
-      </div>
-      
-      <div className="space-y-2 text-xs">
+    <div className="fixed bottom-4 right-4 z-50" ref={dropdownRef}>
+      {/* Collapsed icon trigger */}
+      <button
+        onClick={() => setIsOpen((v) => !v)}
+        aria-label="Performance monitor"
+        title="Performance monitor"
+        className="flex items-center justify-center w-10 h-10 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-lg text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+      >
+        <GaugeIcon />
+      </button>
+
+      {/* Dropdown with full metrics */}
+      {isOpen && (
+        <div className="absolute bottom-full right-0 mb-2 w-64 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg p-4">
+          <div className="flex justify-between items-center mb-2">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Performance Monitor
+            </h3>
+            <button
+              onClick={() => setIsOpen(false)}
+              className="text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+              aria-label="Close"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="space-y-2 text-xs">
         <div className="flex justify-between">
           <span className="text-zinc-600 dark:text-zinc-400">Total Nodes:</span>
           <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
@@ -186,9 +227,11 @@ export default function PerformanceMonitor() {
                 ⚠ All nodes visible (may be initial load)
               </span>
             )}
+            </div>
+          </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
